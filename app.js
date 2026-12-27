@@ -158,6 +158,7 @@ async function handleLogout() {
 }
 
 async function startOpenChat(openMode) {
+    
     clearTimeout(botWaitTimer); clearTimeout(botReplyTimer); isBotChat = false;
     isOpenChatSession = (openMode !== false);
     if (isOpenChatSession) openChatGuestId = 'guest_' + Math.random().toString(36).substring(2, 15);
@@ -353,4 +354,325 @@ async function sendMessage(e) {
         var replyText = getSmartBotReply(text, currentBot);
         var words = replyText.trim().split(/\s+/).length;
         var bn = isBanglaText(replyText);
+        var secPerWord = bn ? (Math.random() * 0.5 + 1.0) : (Math.random() * 0.2 + 0.8);
+        var typeDelay = Math.round(words * secPerWord * 1000);
+
+        var typingEl = document.getElementById('typing-indicator');
+        clearTimeout(botReplyTimer);
+
+        botReplyTimer = setTimeout(function() {
+            if (!isBotChat) return;
+            typingEl.innerText = '💬 Friend typing...';
+            typingEl.classList.remove('hidden');
+
+            botReplyTimer = setTimeout(async function() {
+                typingEl.classList.add('hidden');
+                if (isBotChat) {
+                    if (supabaseClient && currentRoomId) {
+                        await supabaseClient.from('chat_messages').insert({
+                            room_id: currentRoomId,
+                            user_id: currentBot.id,
+                            message_type: 'text',
+                            message: replyText
+                        });
+                        await loadRoomHistory(currentRoomId);
+                    } else {
+                        appendMessage({
+                            id: 'bot_' + Date.now(),
+                            user_id: currentBot.id,
+                            message_type: 'text',
+                            message: replyText,
+                            created_at: new Date().toISOString()
+                        });
+                    }
+                }
+            }, typeDelay);
+        }, 1000);
+    }
+}
+
+async function loadRoomHistory(roomId) {
+    if (!supabaseClient) return;
+    var res = await supabaseClient.from('chat_messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true });
+    var box = document.getElementById('messages-box');
+    box.innerHTML = '';
+    var msgs = res.data || [];
+    for (var i = 0; i < msgs.length; i++) {
+        appendMessage(msgs[i]);
+    }
+}
+
+function appendMessage(msg) {
+    var myId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
+    if (msg.deleted_by_users && msg.deleted_by_users.indexOf(myId) !== -1) return;
+
+    var box = document.getElementById('messages-box');
+    var oldEl = document.getElementById('msg-' + msg.id);
+    if (oldEl) oldEl.remove();
+
+    var isMe = (msg.user_id === myId) || (currentUser && msg.user_id === currentUser.id);
+    var timeStr = msg.created_at ? new Date(msg.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '';
+    var editedLabel = (msg.is_edited && !msg.deleted_for_everyone) ? ' (Edited)' : '';
+
+    var wrapper = document.createElement('div');
+    wrapper.id = 'msg-' + msg.id;
+    wrapper.className = 'flex flex-col ' + (isMe ? 'msg-sent' : 'msg-received');
+
+    var bubble = document.createElement('div');
+    bubble.style.cssText = isMe
+        ? 'background:#db2777; color:#fff; border-radius:16px 16px 2px 16px; padding:9px 14px; max-width:78%; font-size:14px; word-break:break-word;'
+        : 'background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; border-radius:16px 16px 16px 2px; padding:9px 14px; max-width:78%; font-size:14px; word-break:break-word;';
+
+    if (msg.deleted_for_everyone) {
+        var sp = document.createElement('span');
+        sp.style.cssText = 'font-style:italic; opacity:0.65;';
+        sp.innerText = '🚫 এই মেসেজটি মুছে ফেলা হয়েছে';
+        bubble.appendChild(sp);
+    } else if (msg.message_type === 'voice') {
+        var au = document.createElement('audio');
+        au.controls = true;
+        au.src = msg.message;
+        au.style.cssText = 'height:34px; max-width:200px;';
+        bubble.appendChild(au);
+    } else {
+        var dv = document.createElement('div');
+        dv.innerText = msg.message || '';
+        bubble.appendChild(dv);
+    }
+
+    var meta = document.createElement('div');
+    meta.style.cssText = 'font-size:10px; opacity:0.75; margin-top:4px; text-align:right;';
+    meta.innerText = timeStr + editedLabel;
+    bubble.appendChild(meta);
+    wrapper.appendChild(bubble);
+
+    if (!msg.deleted_for_everyone && msg.id && String(msg.id).indexOf('temp_') !== 0) {
+        var btnStyle = 'background:none; border:none; text-decoration:underline; cursor:pointer; color:#64748b; font-size:10px;';
+        var actions = document.createElement('div');
+        actions.style.cssText = 'display:flex; gap:8px; margin-top:3px;';
+        if (isMe) {
+            if (msg.message_type === 'text') {
+                var b1 = document.createElement('button'); b1.style.cssText = btnStyle; b1.innerText = 'Edit';
+                b1.onclick = function() { editSmsMessage(msg.id, msg.message); };
+                actions.appendChild(b1);
+            }
+            var b2 = document.createElement('button'); b2.style.cssText = btnStyle; b2.innerText = 'Remove for Me';
+            b2.onclick = function() { removeSmsForMe(msg.id); };
+            actions.appendChild(b2);
+
+            var b3 = document.createElement('button'); b3.style.cssText = btnStyle + 'color:#dc2626;'; b3.innerText = 'Remove for Everyone';
+            b3.onclick = function() { removeSmsForEveryone(msg.id); };
+            actions.appendChild(b3);
+        } else {
+            var b4 = document.createElement('button'); b4.style.cssText = btnStyle; b4.innerText = 'Remove for Me';
+            b4.onclick = function() { removeSmsForMe(msg.id); };
+            actions.appendChild(b4);
+        }
+        wrapper.appendChild(actions);
+    }
+
+    box.appendChild(wrapper);
+    box.scrollTop = box.scrollHeight;
+}
+async function editSmsMessage(msgId, oldText) {
+    if (!supabaseClient) return;
+    var newText = prompt('মেসেজটি এডিট করুন:', oldText);
+    if (!newText || !newText.trim() || newText === oldText) return;
+    await supabaseClient.from('chat_messages').update({ message: newText.trim(), is_edited: true }).eq('id', msgId);
+    if (isBotChat) loadRoomHistory(currentRoomId);
+}
+
+async function removeSmsForMe(msgId) {
+    if (!supabaseClient) return;
+    var myId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
+    var res = await supabaseClient.from('chat_messages').select('deleted_by_users').eq('id', msgId).single();
+    var list = (res.data && res.data.deleted_by_users) ? res.data.deleted_by_users : [];
+    list.push(myId);
+    await supabaseClient.from('chat_messages').update({ deleted_by_users: list }).eq('id', msgId);
+    var target = document.getElementById('msg-' + msgId);
+    if (target) target.remove();
+}
+
+async function removeSmsForEveryone(msgId) {
+    if (!supabaseClient) return;
+    await supabaseClient.from('chat_messages').update({ message: '🚫 এই মেসেজটি মুছে ফেলা হয়েছে', deleted_for_everyone: true }).eq('id', msgId);
+    if (isBotChat) loadRoomHistory(currentRoomId);
+}
+
+async function startVoiceRecording() {
+    try {
+        var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        document.getElementById('voice-rec-btn').style.background = '#dc2626';
+        document.getElementById('voice-rec-btn').style.color = '#fff';
+
+        mediaRecorder.ondataavailable = function(e) { audioChunks.push(e.data); };
+        mediaRecorder.onstop = async function() {
+            document.getElementById('voice-rec-btn').style.background = '#f1f5f9';
+            document.getElementById('voice-rec-btn').style.color = '#000';
+            if (!supabaseClient) return;
+            var blob = new Blob(audioChunks, { type: 'audio/webm' });
+            var fileName = 'voice_' + Date.now() + '.webm';
+
+            var up = await supabaseClient.storage.from('voice-notes').upload(fileName, blob);
+            if (!up.error) {
+                var urlData = supabaseClient.storage.from('voice-notes').getPublicUrl(fileName);
+                var senderId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
+                await supabaseClient.from('chat_messages').insert({
+                    room_id: currentRoomId,
+                    user_id: senderId,
+                    message_type: 'voice',
+                    message: urlData.data.publicUrl
+                });
+                if (isBotChat) {
+                    await loadRoomHistory(currentRoomId);
+                    var replyText = getSmartBotReply('voice', currentBot);
+                    setTimeout(async function() {
+                        await supabaseClient.from('chat_messages').insert({ room_id: currentRoomId, user_id: currentBot.id, message_type: 'text', message: replyText });
+                        await loadRoomHistory(currentRoomId);
+                    }, 3500);
+                }
+            }
+        };
+        mediaRecorder.start();
+    } catch (err) {
+        alert('ভয়েস পাঠাতে ব্রাউজারে মাইক্রোফোন পারমিশন দিন।');
+    }
+}
+
+function stopVoiceRecording() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+}
+
+async function openMessengerDashboard() {
+    showScreen('messenger-screen');
+    if (!supabaseClient || !currentUser) return;
+    var res = await supabaseClient.from('rooms').select('*').eq('is_open_chat', false).or('user1_id.eq.' + currentUser.id + ',user2_id.eq.' + currentUser.id).order('updated_at', { ascending: false });
+    var listEl = document.getElementById('messenger-chat-list');
+    listEl.innerHTML = '';
+
+    var rooms = res.data || [];
+    rooms.forEach(function(r) {
+        var botObj = BOT_PROFILES.find(function(b) { return b.id === r.bot_id; });
+        var title = r.show_name_2 && r.display_name_2 ? r.display_name_2 : (botObj ? 'Anonymous (' + botObj.name + ')' : 'Anonymous Friend');
+        var item = document.createElement('div');
+        item.style.cssText = 'padding:12px; border-bottom:1px solid #e2e8f0; cursor:pointer; display:flex; justify-content:space-between; align-items:center; background:#fff; border-radius:8px;';
+        
+        var leftDiv = document.createElement('div');
+        var st = document.createElement('strong'); st.style.cssText = 'font-size:14px; display:block;'; st.innerText = '👤 ' + title;
+        var sp = document.createElement('span'); sp.style.cssText = 'font-size:11px; color:#64748b;'; sp.innerText = 'পুরনো মেসেজ ও ভয়েস দেখতে ক্লিক করুন';
+        leftDiv.appendChild(st); leftDiv.appendChild(sp);
+
+        var rightSpan = document.createElement('span');
+        rightSpan.style.cssText = 'color:#db2777; font-size:12px; font-weight:700;';
+        rightSpan.innerText = 'Open →';
+
+        item.appendChild(leftDiv); item.appendChild(rightSpan);
+        item.onclick = async function() {
+            currentRoomId = r.id;
+            isOpenChatSession = false;
+            if (botObj) { isBotChat = true; currentBot = botObj; }
+            else { isBotChat = false; subscribeToRoomEvents(r.id); }
+            document.getElementById('partner-label').innerText = '💬 Anonymous';
+            document.getElementById('ended-banner').classList.add('hidden');
+            document.getElementById('chat-form').classList.remove('hidden');
+            showScreen('chat-screen');
+            await loadRoomHistory(r.id);
+        };
+        listEl.appendChild(item);
+    });
+}
+
+function goBackFromChat() {
+    if (currentUser && currentUser.email) openMessengerDashboard();
+    else showScreen('home-screen');
+}
+
+async function blockUser() {
+    if (!currentRoomId) return;
+    if (isBotChat) {
+        if (supabaseClient) await supabaseClient.from('rooms').update({ status: 'blocked' }).eq('id', currentRoomId);
+        isBotChat = false;
+        handleChatEnded('ব্লক করা হয়েছে।');
+        return;
+    }
+    var oldRoom = currentRoomId;
+    if (supabaseClient) await supabaseClient.rpc('block_and_report_partner', { target_room_id: oldRoom, report_reason: null });
+    handleChatEnded('ব্লক করা হয়েছে।');
+}
+
+async function openBlockedModal() {
+    document.getElementById('blocked-modal').classList.remove('hidden');
+    var container = document.getElementById('blocked-items-list');
+    container.innerText = 'লোড হচ্ছে...';
+    if (!supabaseClient || !currentUser) return;
+    var res = await supabaseClient.from('rooms').select('*').eq('status', 'blocked').eq('user1_id', currentUser.id);
+    container.innerHTML = '';
+    var blockedRooms = res.data || [];
+    if (blockedRooms.length === 0) {
+        container.innerText = 'কেউ ব্লক লিস্টে নেই।';
+        return;
+    }
+    blockedRooms.forEach(function(r) {
+        var botObj = BOT_PROFILES.find(function(b) { return b.id === r.bot_id; });
+        var name = botObj ? botObj.name : 'User';
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:8px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:6px;';
+        var sp = document.createElement('span'); sp.innerText = name;
+        var btn = document.createElement('button');
+        btn.style.cssText = 'background:#16a34a; color:#fff; border:none; padding:4px 10px; border-radius:5px; font-size:11px; cursor:pointer;';
+        btn.innerText = 'Unblock';
+        btn.onclick = async function() {
+            await supabaseClient.from('rooms').update({ status: 'active' }).eq('id', r.id);
+            openBlockedModal();
+        };
+        row.appendChild(sp); row.appendChild(btn);
+        container.appendChild(row);
+    });
+}
+
+async function reportUser() {
+    if (isBotChat) { isBotChat = false; handleChatEnded('রিপোর্ট ও ব্লক সম্পন্ন হয়েছে।'); return; }
+    if (!currentRoomId) return;
+    var reason = prompt('রিপোর্ট করার কারণ লিখুন:');
+    if (!reason || !reason.trim()) return;
+    var oldRoom = currentRoomId;
+    if (supabaseClient) await supabaseClient.rpc('block_and_report_partner', { target_room_id: oldRoom, report_reason: reason.trim() });
+    handleChatEnded('রিপোর্ট ও ব্লক সম্পন্ন হয়েছে।');
+}
+
+async function nextStranger() {
+    clearTimeout(botReplyTimer);
+    if (isBotChat) { isBotChat = false; currentRoomId = null; startOpenChat(isOpenChatSession); return; }
+    if (!currentRoomId) return;
+    var oldRoom = currentRoomId; currentRoomId = null;
+    if (supabaseClient && isOpenChatSession) await supabaseClient.rpc('end_chat', { target_room_id: oldRoom });
+    startOpenChat(isOpenChatSession);
+}
+
+function handleChatEnded(reasonText) {
+    currentRoomId = null; isBotChat = false;
+    document.getElementById('typing-indicator').classList.add('hidden');
+    document.getElementById('ended-reason').innerText = reasonText || 'চ্যাটটি শেষ হয়ে গেছে।';
+    document.getElementById('chat-form').classList.add('hidden');
+    document.getElementById('ended-banner').classList.remove('hidden');
+}
+
+function toggleRulesModal(show) {
+    var modal = document.getElementById('rules-modal');
+    if (show) modal.classList.remove('hidden');
+    else modal.classList.add('hidden');
+}
+
+window.addEventListener('beforeunload', function() {
+    if (supabaseClient && currentRoomId && isOpenChatSession && !isBotChat) supabaseClient.rpc('end_chat', { target_room_id: currentRoomId });
+    if (supabaseClient && currentUser) supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
+});
+
+(async function initSupabase() {
+    if (!window.supabase) return;
+    var host = ['obqfrrupxadhsuifvock', 'supabase', 'co'].join('.');
+    var key = 'sb_publishable_DXbbWyhjSC3ton65cUsEHg_kOiFpA9z';
+    supabaseClient = window.supabase.createClient('https://' + host, key);
 
