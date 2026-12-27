@@ -63,71 +63,18 @@
     </style>
 </head>
 <body>
-
-    <header>
-        <div class="brand">
-            <span style="font-size:24px;">💗</span>
-            <div>
-                <h1>Two Friends</h1>
-                <span id="user-badge">Ready to Chat</span>
-            </div>
-        </div>
-        <div class="nav-right">
-            <span class="online-pill"><span class="pulse-dot"></span><span id="online-count">1545+</span> Online</span>
-            <button id="messenger-nav-btn" onclick="openMessengerDashboard()" class="btn-nav hidden">💬 Chats</button>
-            <button id="logout-btn" onclick="handleLogout()" class="btn-nav exit hidden">Exit</button>
-        </div>
-    </header>
-
-    <div id="home-screen" class="center-screen">
-        <div class="card">
-            <div style="font-size:38px; margin-bottom:8px;">💬</div>
-            <h2>Start Open Chat</h2>
-            <p class="desc">কোনো অ্যাকাউন্ট ছাড়াই ১ ক্লিকেই অচেনা বন্ধুর সাথে সরাসরি লাইভ চ্যাট শুরু করুন।</p>
-            <input type="text" id="open-nickname" class="input-box" placeholder="আপনার ডাকনাম (ঐচ্ছিক - ডিফল্ট Anonymous)">
-            <button onclick="startOpenChat(true)" class="btn-pink">🚀 Start Open Chat Now</button>
-            <p id="logged-account-info" class="hidden" style="color:#16a34a; font-size:12px; font-weight:600; margin-top:10px;"></p>
-            <div class="auth-footer">
-                <span>স্থায়ী অ্যাকাউন্ট চান?</span>
-                <button onclick="openAuthScreen('signup')" class="link-btn">Sign Up</button> |
-                <button onclick="openAuthScreen('login')" class="link-btn">Login</button> |
-                <button onclick="toggleRulesModal(true)" class="link-btn">Rules</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="login-screen" class="center-screen hidden">
-        <div class="card">
-            <div class="tab-bar">
-                <button id="tab-signup" onclick="switchAuthMode('signup')" style="background:#fff; color:#db2777;">Sign Up</button>
-                <button id="tab-login" onclick="switchAuthMode('login')" style="background:transparent; color:#64748b;">Login</button>
-            </div>
-            <h2 id="auth-title">Create Account</h2>
-            <form onsubmit="handleAccountAuth(event)">
-                <input type="text" id="auth-nickname" class="input-box" placeholder="আপনার নাম / ডাকনাম">
-                <input type="email" id="auth-email" class="input-box" required placeholder="ইমেইল ঠিকানা">
-                <input type="password" id="auth-password" class="input-box" required placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
-                <button id="auth-submit-btn" type="submit" class="btn-pink">Sign Up</button>
-            </form>
-            <button onclick="showScreen('home-screen')" class="link-btn" style="margin-top:14px; display:inline-block;">← ফিরে যান (Open Chat)</button>
-        </div>
-    </div>
-
-    <div id="messenger-screen" class="app-panel hidden">
-        <div class="sub-header">
-            <strong style="font-size:14px;">💬 আপনার সেভ করা চ্যাটসমূহ</strong>
-            <div style="display:flex; gap:6px;">
-                <button onclick="startOpenChat(false)" class="btn-sm pink">+ নতুন চ্যাট</button>
-                <button onclick="openBlockedModal()" class="btn-sm">🚫 ব্লক লিস্ট</button>
-                <button onclick="showScreen('home-screen')" class="btn-sm">হোম</button>
-            </div>
-        </div>
-        <div id="messenger-chat-list"></div>
-    </div>
-
-    <div id="chat-screen" class="app-panel hidden"></div>
-    <div id="modals-root"></div>
-
+    <div id="root" style="display:flex; flex-direction:column; height:100dvh; width:100%;"></div>
     <script>
         (function() {
             var s = document.createElement('script');
+            s.src = 'https://' + ['cdn', 'jsdelivr', 'net'].join('.') + '/npm/@supabase/supabase-js@2';
+            s.onload = s.onerror = function() {
+                var a = document.createElement('script');
+                a.src = 'app.js';
+                document.body.appendChild(a);
+            };
+            document.head.appendChild(s);
+        })();
+    </script>
+</body>
+</html>
