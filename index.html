@@ -66,11 +66,9 @@
     <div id="root" style="display:flex; flex-direction:column; height:100dvh; width:100%;"></div>
     <script>
         (function() {
-            var p1 = 'https://';
-            var p2 = 'cdn.jsdelivr.net';
-            var p3 = '/npm/@supabase/supabase-js@2';
+            var parts = ['cdn', 'jsdelivr', 'net'];
             var s = document.createElement('script');
-            s.src = p1 + p2 + p3;
+            s.src = 'https:' + '//' + parts.join('.') + '/npm/@supabase/supabase-js@2';
             s.onload = s.onerror = function() {
                 var a = document.createElement('script');
                 a.src = 'app.js?v=' + Date.now();
