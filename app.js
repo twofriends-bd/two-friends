@@ -142,3 +142,215 @@ async function saveNicknameToDB(name) {
 }
 
 async function handleLogout() {
+    clearTimeout(botWaitTimer); clearTimeout(botReplyTimer); isBotChat = false;
+    if (supabaseClient) {
+        if (currentRoomId && isOpenChatSession) await supabaseClient.rpc('end_chat', { target_room_id: currentRoomId });
+        await supabaseClient.auth.signOut();
+        var res = await supabaseClient.auth.signInAnonymously();
+        currentUser = res.data ? res.data.user : null;
+    }
+    currentRoomId = null; nickname = '';
+    document.getElementById('logout-btn').classList.add('hidden');
+    document.getElementById('messenger-nav-btn').classList.add('hidden');
+    document.getElementById('logged-account-info').classList.add('hidden');
+    document.getElementById('user-badge').innerText = 'Ready to Chat';
+    showScreen('home-screen');
+}
+
+async function startOpenChat(openMode) {
+    clearTimeout(botWaitTimer); clearTimeout(botReplyTimer); isBotChat = false;
+    isOpenChatSession = (openMode !== false);
+    if (isOpenChatSession) openChatGuestId = 'guest_' + Math.random().toString(36).substring(2, 15);
+
+    var inputName = document.getElementById('open-nickname').value.trim();
+    if (inputName) nickname = inputName;
+    else if (!nickname) nickname = 'Anonymous';
+
+    document.getElementById('user-badge').innerText = 'You: ' + nickname;
+    if (nickname !== 'Anonymous') saveNicknameToDB(nickname);
+
+    document.getElementById('searching-overlay').classList.remove('hidden');
+
+    if (supabaseClient) {
+        listenForRoomMatch();
+        var matchRes = await supabaseClient.rpc('find_match');
+        if (matchRes.data) {
+            document.getElementById('searching-overlay').classList.add('hidden');
+            enterChatRoom(matchRes.data);
+            return;
+        }
+    }
+
+    botWaitTimer = setTimeout(async function() {
+        document.getElementById('searching-overlay').classList.add('hidden');
+        if (!currentRoomId && !isBotChat) {
+            if (supabaseClient && currentUser) await supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
+            if (supabaseClient && roomSubscription) supabaseClient.removeChannel(roomSubscription);
+            await startBotSession();
+        }
+    }, 1800);
+}
+
+async function cancelOpenChatSearch() {
+    clearTimeout(botWaitTimer);
+    document.getElementById('searching-overlay').classList.add('hidden');
+    if (supabaseClient && currentUser) await supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
+    if (supabaseClient && roomSubscription) supabaseClient.removeChannel(roomSubscription);
+}
+
+async function startBotSession() {
+    isBotChat = true;
+    botChatState = { askedLocation: false };
+    currentBot = BOT_PROFILES[Math.floor(Math.random() * BOT_PROFILES.length)];
+
+    var myId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
+
+    if (supabaseClient) {
+        var ex = await supabaseClient.from('rooms').select('*').eq('user1_id', myId).eq('bot_id', currentBot.id).maybeSingle();
+        if (ex.data) {
+            currentRoomId = ex.data.id;
+        } else {
+            var nr = await supabaseClient.from('rooms').insert({ user1_id: myId, user2_id: myId, bot_id: currentBot.id, status: 'active', is_open_chat: isOpenChatSession, show_name_1: false }).select().single();
+            currentRoomId = nr.data ? nr.data.id : null;
+        }
+    }
+
+    partnerNickname = 'Anonymous';
+    document.getElementById('partner-label').innerText = '💬 Anonymous';
+    document.getElementById('privacy-alert-banner').classList.add('hidden');
+    document.getElementById('name-toggle-btn').innerText = 'নিজের নাম দেখান';
+    document.getElementById('typing-indicator').classList.add('hidden');
+    document.getElementById('ended-banner').classList.add('hidden');
+    document.getElementById('chat-form').classList.remove('hidden');
+    document.getElementById('messages-box').innerHTML = '';
+
+    showScreen('chat-screen');
+    if (supabaseClient && currentRoomId) await loadRoomHistory(currentRoomId);
+}
+
+function listenForRoomMatch() {
+    if (!supabaseClient) return;
+    if (roomSubscription) supabaseClient.removeChannel(roomSubscription);
+    roomSubscription = supabaseClient.channel('room-matcher').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rooms' }, function(payload) {
+        var room = payload.new;
+        if (room.status === 'active' && !room.bot_id && currentUser && (room.user1_id === currentUser.id || room.user2_id === currentUser.id)) {
+            clearTimeout(botWaitTimer);
+            document.getElementById('searching-overlay').classList.add('hidden');
+            enterChatRoom(room.id);
+        }
+    }).subscribe();
+}
+
+async function enterChatRoom(roomId) {
+    if (currentRoomId === roomId) return;
+    clearTimeout(botWaitTimer); isBotChat = false; currentRoomId = roomId;
+    if (supabaseClient && roomSubscription) supabaseClient.removeChannel(roomSubscription);
+
+    partnerNickname = 'Anonymous';
+    document.getElementById('partner-label').innerText = '💬 Anonymous';
+    document.getElementById('privacy-alert-banner').classList.add('hidden');
+    document.getElementById('name-toggle-btn').innerText = 'নিজের নাম দেখান';
+    document.getElementById('typing-indicator').classList.add('hidden');
+    document.getElementById('ended-banner').classList.add('hidden');
+    document.getElementById('chat-form').classList.remove('hidden');
+
+    showScreen('chat-screen');
+    await loadRoomHistory(roomId);
+    subscribeToRoomEvents(roomId);
+}
+
+async function toggleMyNameVisibility() {
+    var banner = document.getElementById('privacy-alert-banner');
+    if (banner.classList.contains('hidden')) {
+        var nameToShow = nickname !== 'Anonymous' ? nickname : prompt('আপনার যে নামটি প্রকাশ করতে চান তা লিখুন:');
+        if (!nameToShow || !nameToShow.trim()) return;
+        nickname = nameToShow.trim();
+        document.getElementById('user-badge').innerText = 'You: ' + nickname;
+        banner.classList.remove('hidden');
+        document.getElementById('name-toggle-btn').innerText = 'নাম গোপন করুন';
+
+        if (supabaseClient && currentRoomId) {
+            await supabaseClient.from('rooms').update({ show_name_1: true, display_name_1: nickname }).eq('id', currentRoomId);
+        }
+    } else {
+        hideMyNameNow();
+    }
+}
+
+async function hideMyNameNow() {
+    document.getElementById('privacy-alert-banner').classList.add('hidden');
+    document.getElementById('name-toggle-btn').innerText = 'নিজের নাম দেখান';
+    if (supabaseClient && currentRoomId) {
+        await supabaseClient.from('rooms').update({ show_name_1: false, display_name_1: null }).eq('id', currentRoomId);
+    }
+}
+
+function subscribeToRoomEvents(roomId) {
+    if (!supabaseClient) return;
+    if (messageSubscription) supabaseClient.removeChannel(messageSubscription);
+    messageSubscription = supabaseClient.channel('chat-room-' + roomId)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages', filter: 'room_id=eq.' + roomId }, function(payload) {
+            document.getElementById('typing-indicator').classList.add('hidden');
+            if (payload.new) appendMessage(payload.new);
+        })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms', filter: 'id=eq.' + roomId }, function(payload) {
+            if (payload.new.status === 'ended') handleChatEnded('বন্ধু চ্যাট থেকে বেরিয়ে গেছেন।');
+            if (payload.new.show_name_2 && payload.new.display_name_2) {
+                partnerNickname = payload.new.display_name_2;
+                document.getElementById('partner-label').innerText = '💬 ' + partnerNickname;
+            }
+        })
+        .on('broadcast', { event: 'typing' }, function(payload) {
+            if (currentUser && payload.payload.user_id !== currentUser.id) {
+                var typingEl = document.getElementById('typing-indicator');
+                typingEl.innerText = '💬 Friend typing...'; typingEl.classList.remove('hidden');
+                clearTimeout(typingTimeout); typingTimeout = setTimeout(function() { typingEl.classList.add('hidden'); }, 2000);
+            }
+        }).subscribe();
+}
+
+function handleTyping() {
+    if (!supabaseClient || !messageSubscription || !currentRoomId || isBotChat || !currentUser) return;
+    messageSubscription.send({ type: 'broadcast', event: 'typing', payload: { user_id: currentUser.id } });
+}
+
+function containsLink(text) {
+    var dPattern = new RegExp('(\\.com|\\.net|\\.org|\\.xyz|\\.io|\\.bd|\\.me|\\.in|\\.info|\\.biz|\\.top|\\.online|\\.site|\\.club|\\.live|www\\.|t\\.me|wa\\.me|fb\\.com|:\\/\\/)', 'i');
+    return dPattern.test(text) ? 'নিরাপত্তার স্বার্থে চ্যাটে কোনো লিংক পাঠানো নিষিদ্ধ!' : null;
+}
+
+async function sendMessage(e) {
+    e.preventDefault();
+    var input = document.getElementById('message-input');
+    var text = input.value.trim();
+    if (!text || (!currentRoomId && !isBotChat)) return;
+    var blockWarning = containsLink(text);
+    if (blockWarning) { alert('🚫 ' + blockWarning); return; }
+    input.value = '';
+
+    var senderId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
+
+    appendMessage({
+        id: 'temp_' + Date.now(),
+        user_id: senderId,
+        message_type: 'text',
+        message: text,
+        created_at: new Date().toISOString()
+    });
+
+    if (supabaseClient && currentRoomId) {
+        await supabaseClient.from('chat_messages').insert({
+            room_id: currentRoomId,
+            user_id: senderId,
+            message_type: 'text',
+            message: text
+        });
+        await supabaseClient.from('rooms').update({ updated_at: new Date().toISOString() }).eq('id', currentRoomId);
+        if (isBotChat) await loadRoomHistory(currentRoomId);
+    }
+
+    if (isBotChat) {
+        var replyText = getSmartBotReply(text, currentBot);
+        var words = replyText.trim().split(/\s+/).length;
+        var bn = isBanglaText(replyText);
+
