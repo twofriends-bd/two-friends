@@ -1371,3 +1371,53 @@ renderSavedChats();
         }
     };
 })();
+// ১. বাংলা ও বাংলিশ ভুল বানান নরমালাইজার (Normalizer)
+function normalizeBanglishAndSpelling(text) {
+    let t = text.trim().toLowerCase();
+    const corrections = [
+        [/তুমি কোতায়|tumi kotay|tumi kothai|tomi kothay/gi, 'তুমি কোথায়'],
+        [/কি অবস্তা|ki obosta|ki obostha|kemon acho|kamon aco/gi, 'কী অবস্থা'],
+        [/কি করো|ki koro|ki korcho|ki korso/gi, 'কী করো'],
+        [/তুমার বাসা কই|tomar basha koi|tomar basa koi|basa kothay/gi, 'তোমার বাসা কোথায়'],
+        [/ভাল আছ|valo acho|vallo aco|bhalo acho/gi, 'ভালো আছো'],
+        [/কতা বল|kotha bolo|kotha bol/gi, 'কথা বলো'],
+        [/ভয়েস দাও|ভয়েস দাও|voice dao|voice dau/gi, 'ভয়েস মেসেজ দাও'],
+        [/তুমি কি বট|tumi ki bot|tmi ki bot/gi, 'তুমি কি বট'],
+        [/পরিচয় কি|পরিচয় কি|porichoy ki|nam ki/gi, 'তোমার পরিচয় কী'],
+        [/কি খাইছ|ki khaicho|ki khaiso|khabar khaicho/gi, 'কী খেয়েছো']
+    ];
+    corrections.forEach(([pattern, standard]) => {
+        if (pattern.test(t)) t += ' ' + standard;
+    });
+    return t;
+}
+
+// ২. ৮০টি পূর্ণাঙ্গ চরিত্রের তথ্য ও স্মার্ট উত্তর যুক্ত করা
+const prevGetSmartReply = getSmartBotReply;
+getSmartBotReply = function(userMsg, bot) {
+    const bn = isBanglaScript(userMsg);
+    const norm = normalizeBanglishAndSpelling(userMsg);
+
+    // খাবার সম্পর্কে জানতে চাইলে প্রোফাইলের আসল খাবার বলা
+    if (/(কী খেয়েছো|khabar|খাবার|খাওয়া|khawa|famous food)/i.test(norm)) {
+        return bn
+            ? ('আমাদের এলাকার ' + bot.food + ' খুব মজার, আমি খাইছি। তুমি কী খেয়েছো?')
+            : ('Amader elakar ' + bot.food + ' khub mojar. Tumi ki kheyecho?');
+    }
+
+    // আঞ্চলিক ভাষা বা কথা শুনতে চাইলে সংলাপ বলা
+    if (/(আঞ্চলিক|bhasha|ভাষা|dialect|কথা বলো|তুমাদের ওখানের কথা)/i.test(norm)) {
+        return bn
+            ? ('আমাদের এলাকার মানুষ বলে—"' + bot.dialect + '"।')
+            : ('Amader elakar manush bole—"' + bot.dialect + '".');
+    }
+
+    // পরিবার সম্পর্কে জানতে চাইলে
+    if (/(পরিবার|family|কয়জন|koyjon|ভাই বোন)/i.test(norm)) {
+        return bn
+            ? ('আমাদের পরিবারে ' + bot.fam + ' আছি। তোমাদের পরিবারে কয়জন?')
+            : ('Amader poribare ' + bot.fam + ' achi. Tomader koyjon?');
+    }
+
+    return prevGetSmartReply(norm, bot);
+};
