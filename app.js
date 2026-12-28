@@ -1157,3 +1157,20 @@ renderSavedChats();
         } catch (e) {}
     }
 })();
+(function addReturnToChatOption() {
+    const modal = document.getElementById('save-delete-modal');
+    if (!modal) return;
+
+    const btnContainer = modal.querySelector('.flex.flex-col.gap-2');
+    if (btnContainer && !document.getElementById('btn-resume-chat')) {
+        const resumeBtn = document.createElement('button');
+        resumeBtn.id = 'btn-resume-chat';
+        resumeBtn.type = 'button';
+        resumeBtn.className = 'w-full bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold py-2.5 rounded-xl mt-1 cursor-pointer';
+        resumeBtn.innerText = '↩️ পুনরায় চ্যাটে চলে যান';
+        resumeBtn.onclick = function() {
+            modal.classList.add('hidden');
+        };
+        btnContainer.appendChild(resumeBtn);
+    }
+})();
