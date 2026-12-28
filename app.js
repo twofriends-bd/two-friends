@@ -559,3 +559,14 @@ function handleChatEnded(reasonText, showUnblock) {
     document.getElementById('ended-reason').innerText = reasonText || 'চ্যাটটি শেষ হয়ে গেছে।';
     document.getElementById('chat-form').classList.add('hidden');
     document.getElementById('ended-banner').classList.remove('hidden');
+    const ubBtn = document.getElementById('unblock-inline-btn');
+    if (showUnblock) ubBtn.classList.remove('hidden');
+    else ubBtn.classList.add('hidden');
+}
+
+window.addEventListener('beforeunload', () => {
+    if (currentRoomId) supabaseClient.rpc('end_chat', { target_room_id: currentRoomId });
+    if (currentUser) supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
+});
+
+initAuth();
