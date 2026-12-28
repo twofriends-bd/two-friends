@@ -1,126 +1,195 @@
-var supabaseClient = null;
-var currentUser = null, currentRoomId = null, roomSubscription = null, messageSubscription = null, typingTimeout = null;
-var nickname = '', partnerNickname = 'Anonymous', authMode = 'signup';
-var isBotChat = false, isOpenChatSession = true, botWaitTimer = null, botReplyTimer = null, currentBot = null;
-var botChatState = { askedLocation: false };
-var mediaRecorder = null, audioChunks = [];
-var openChatGuestId = 'guest_' + Math.random().toString(36).substring(2, 15);
+const SUPABASE_URL = 'https://' + ['obqfrrupxadhsuifvock', 'supabase', 'co'].join('.');
+const SUPABASE_KEY = 'sb_publishable_DXbbWyhjSC3ton65cUsEHg_kOiFpA9z';
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-var BOT_PROFILES = [
-    { id: 'bot_1', name: 'সাইফি', location: 'ময়মনসিংহ সদর', places: 'জয়নুল আবেদিন পার্ক, কৃষি বিশ্ববিদ্যালয়', food: 'মুক্তাগাছার মণ্ডা', job: 'আমি চাকরি করি, একটা প্রাইভেট কোম্পানিতে' },
-    { id: 'bot_2', name: 'সেলি', location: 'শেরপুর সদর', places: 'বিরিশিরি, চীনামাটির পাহাড় ও গজনী', food: 'তুলশীমালা চালের ভাত ও বালিশ মিষ্টি', job: 'আমি অনার্সে পড়াশোনা করি' },
-    { id: 'bot_3', name: 'রাফি', location: 'জামালপুর সদর', places: 'লাউচাপড়া পাহাড় ও যমুনার চর', food: 'মেলান্দহের ছানার পোলাও', job: 'আমি কাজের সূত্রে বাহিরে আছি' },
-    { id: 'bot_4', name: 'তানহা', location: 'নেত্রকোনা সদর', places: 'লেঙ্গুরা পাহাড় ও ডিঙ্গাপোতা হাওর', food: 'গয়ানাথের বালিশ মিষ্টি', job: 'আমি চাকরি করি' },
-    { id: 'bot_5', name: 'তানভীর', location: 'পুরান ঢাকা', places: 'লালবাগ কেল্লা ও আহসান মঞ্জিল', food: 'কাচ্চি বিরিয়ানি ও বাকরখানি', job: 'আমি চাকরি করি, একটা প্রাইভেট কোম্পানিতে' },
-    { id: 'bot_6', name: 'সাদিয়া', location: 'কিশোরগঞ্জ সদর', places: 'নিকলী ও মিঠামইন হাওর', food: 'অষ্টগ্রামের পনির', job: 'আমি অনার্সে পড়াশোনা করি' },
-    { id: 'bot_7', name: 'আরিফ', location: 'টাঙ্গাইল সদর', places: 'মধুপুর জাতীয় উদ্যান ও মহেরা জমিদার বাড়ি', food: 'পোড়াবাড়ির চমচম', job: 'আমি কাজের সূত্রে বাহিরে আছি' },
-    { id: 'bot_8', name: 'আদনান', location: 'চট্টগ্রাম সদর', places: 'পতেঙ্গা সমুদ্র সৈকত ও কাপ্তাই লেক', food: 'মেজবানি মাংস ও কালা ভুনা', job: 'আমি চাকরি করি' },
-    { id: 'bot_9', name: 'সাবরিনা', location: 'কক্সবাজার সদর', places: 'ইনানী বিচ ও সেন্টমার্টিন দ্বীপ', food: 'সামুদ্রিক কোরাল মাছ ফ্রাই', job: 'আমি কাজের সূত্রে বাহিরে আছি' },
-    { id: 'bot_10', name: 'মাহমুদ', location: 'কুমিল্লা সদর', places: 'ময়নামতি শালবন বিহার ও ধর্মসাগর পাড়', food: 'মাতৃভাণ্ডারের রসমালাই', job: 'আমি পড়াশোনা করি' },
-    { id: 'bot_11', name: 'জাবের', location: 'সিলেট সদর', places: 'জাফলং, রাতারগুল ও টাঙ্গুয়ার হাওর', food: 'সাতকড়া দিয়ে গরুর মাংস', job: 'আমি চাকরি করি' },
-    { id: 'bot_12', name: 'তাহমিনা', location: 'শ্রীমঙ্গল', places: 'লাউয়াছড়া জাতীয় উদ্যান ও মাধবপুর লেক', food: 'সাত রঙের চা', job: 'আমি অনার্সে পড়াশোনা করি' },
-    { id: 'bot_13', name: 'তানজিল', location: 'রাজশাহী সদর', places: 'পদ্মার পাড় ও পুঠিয়া রাজবাড়ী', food: 'ফজলি আম ও কালাই রুটি', job: 'আমি চাকরি করি' },
-    { id: 'bot_14', name: 'মৌসুমী', location: 'বগুড়া সদর', places: 'মহাস্থানগড় ও পাহাড়পুর', food: 'শেরপুরের দই', job: 'আমি পড়াশোনা করি' },
-    { id: 'bot_15', name: 'সোহেল', location: 'খুলনা সদর', places: 'সুন্দরবন ও ষাট গম্বুজ মসজিদ', food: 'চুইঝালের মাংস', job: 'আমি চাকরি করি' },
-    { id: 'bot_16', name: 'তানিয়া', location: 'যশোর সদর', places: 'সাগরদাঁড়ি ও ভৈরব নদ', food: 'খেজুরের গুড়ের পাটালি', job: 'আমি অনার্সে পড়াশোনা করি' },
-    { id: 'bot_17', name: 'রাহাত', location: 'বরিশাল সদর', places: 'কুয়াকাটা সমুদ্র সৈকত ও পেয়ারা বাজার', food: 'তাজা ইলিশ মাছ', job: 'আমি চাকরি করি' },
-    { id: 'bot_18', name: 'তানিম', location: 'রংপুর সদর', places: 'তাজহাট জমিদার বাড়ি ও বাংলাবান্ধা', food: 'হাড়িভাঙ্গা আম', job: 'আমি কাজের সূত্রে বাহিরে আছি' }
+let currentUser = null, currentRoomId = null, roomSubscription = null, messageSubscription = null, typingTimeout = null;
+let nickname = '', partnerNickname = 'Friend', partnerIdGlobal = '', authMode = 'signup';
+let isBotChat = false, botWaitTimer = null, botReplyTimer = null, currentBot = null, botAskCount = 0;
+let mediaRecorder = null, audioChunks = [], isRecording = false;
+
+const RAW_PROFILES = [
+    { div:'ময়মনসিংহ', area:'ময়মনসিংহ সদর', dists:'ময়মনসিংহ, জামালপুর আর শেরপুর', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'জয়নুল আবেদিন পার্ক, নজরুল বিশ্ববিদ্যালয়, কৃষি বিশ্ববিদ্যালয়, গজনী অবকাশ ও মধুটিলা ইকোপার্ক', food:'মুক্তাগাছার মণ্ডা আর শেরপুরের ছানার পায়েস', dialect:'তুমি কই যাওবাইন?', job:'চাকরি করি, একটা প্রাইভেট কোম্পানিতে' },
+    { div:'ময়মনসিংহ', area:'শেরপুর সদর', dists:'শেরপুর আর নেত্রকোনা', fam:'৫ জন—বাবা, মা, দাদি, আমি আর বড় ভাই', places:'পানিহাটা-তারানি পাহাড়, ভোগাই নদী, কর্ণঝোরা রাজার পাহাড় ও বিরিশিরি চীনামাটির পাহাড়', food:'তুলশীমালা চালের ভাত, রাঙটিয়ার গুলগুলি আর বালিশ মিষ্টি', dialect:'কিতা করতাছইন?', job:'অনার্সে পড়ি' },
+    { div:'ময়মনসিংহ', area:'জামালপুর সদর', dists:'জামালপুর, শেরপুর আর ময়মনসিংহ', fam:'৩ জন—বাবা, মা আর আমি', places:'লাউচাপড়া পাহাড়, যমুনার চর, পৌনে তিন আনী জমিদার বাড়ি ও মুক্তাগাছা জমিদার বাড়ি', food:'মেলান্দহের ছানার পোলাও আর মুক্তাগাছার মণ্ডা', dialect:'অখন বাড়িত যাইবাম', job:'বাহিরে থাকি, কাজের সূত্রে' },
+    { div:'ময়মনসিংহ', area:'নেত্রকোনা সদর', dists:'নেত্রকোনা, ময়মনসিংহ আর শেরপুর', fam:'৪ জন—বাবা, মা, আমি আর ছোট ভাই', places:'লেঙ্গুরা পাহাড়, ডিঙ্গাপোতা হাওর, শশী লজ, ব্রহ্মপুত্র নদ ও মায়াবী লেক', food:'গয়ানাথের বালিশ মিষ্টি আর হাওরের তাজা মাছ', dialect:'আফনে ভালা আছইন নি?', job:'একটা প্রাইভেট কোম্পানিতে চাকরি করি' },
+    { div:'ময়মনসিংহ', area:'মুক্তাগাছা, ময়মনসিংহ', dists:'ময়মনসিংহ আর জামালপুর', fam:'৫ জন—বাবা, মা, আমি, বড় বোন আর ছোট ভাই', places:'আলাদিন্স পার্ক, কুমিরের খামার, গৌরীপুর রাজবাড়ী ও ইসলামপুর কাঁসা শিল্প এলাকা', food:'মুক্তাগাছার আসল মণ্ডা আর হাঁসের মাংস', dialect:'কই থাইক্যা আইছইন?', job:'পড়াশোনা করি' },
+    { div:'ময়মনসিংহ', area:'নালিতাবাড়ী, শেরপুর', dists:'শেরপুর, ময়মনসিংহ আর নেত্রকোনা', fam:'৪ জন—বাবা, মা, আমি আর দাদা', places:'মধুটিলা ইকোপার্ক, তেলিখালী স্মৃতিসৌধ, গজনী অবকাশ ও রাজধলা বিল', food:'বাঁশকোরল আর শেরপুরের ছানার পায়েস', dialect:'হুনছইন নি কথাডা?', job:'কাজের সূত্রে বাহিরে আছি' },
+    { div:'ময়মনসিংহ', area:'ত্রিশাল, ময়মনসিংহ', dists:'ময়মনসিংহ, নেত্রকোনা আর জামালপুর', fam:'৩ জন—মা, আমি আর ছোট বোন', places:'দরিরামপুর বটতলা, জয়নুল আবেদিন সংগ্রহশালা ও হুমায়ূন আহমেদের বাড়ি কুতুবপুর', food:'মাষকলাইয়ের ডাল আর রসমালাই', dialect:'ভাত খাইছইন নি?', job:'প্রাইভেট জব করি' },
+    { div:'ময়মনসিংহ', area:'ঝিনাইগাতী, শেরপুর', dists:'শেরপুর আর জামালপুর', fam:'৪ জন—বাবা, মা, আমি আর বড় ভাই', places:'গজনী অবকাশের ঝুলন্ত ব্রিজ, গড়জরিপা বারোদুয়ারী মসজিদ ও দয়াময়ী মন্দির', food:'রাঙটিয়া মোড়ের গরম গুলগুলি আর চারু সুইটসের মালাই চাপ', dialect:'আইজকা আর যাইবাম না', job:'অনার্স ফাইনাল ইয়ারে পড়ি' },
+    { div:'ময়মনসিংহ', area:'দুর্গাপুর, নেত্রকোনা', dists:'নেত্রকোনা, ময়মনসিংহ আর শেরপুর', fam:'৫ জন—বাবা, মা, দাদা, দাদি আর আমি', places:'বিজয়পুর চীনামাটির পাহাড়, কমলা রানীর দিঘি, আঠারবাড়ি জমিদার বাড়ি ও নাকুগাঁও বন্দর', food:'বিরিশিরির পাহাড়ি পিঠা আর নেত্রকোনার বালিশ মিষ্টি', dialect:'আমরার বাড়িত বেড়াইতে আইবাইন', job:'একটা অফিসে জব করি' },
+    { div:'ময়মনসিংহ', area:'বকশীগঞ্জ, জামালপুর', dists:'জামালপুর, শেরপুর, ময়মনসিংহ আর নেত্রকোনা', fam:'৪ জন—বাবা, মা, আমি আর ছোট ভাই', places:'লাউচাপড়া অবকাশ কেন্দ্র, মধুটিলা ইকোপার্ক, কৃষি বিশ্ববিদ্যালয় ও বিরিশিরি', food:'ছানার পায়েস, ছানার পোলাও আর মুক্তাগাছার মণ্ডা', dialect:'বহুত দিন পর দেহা হইলো', job:'বাহিরে কাজের সূত্রে থাকি' },
+    { div:'ঢাকা', area:'পুরান ঢাকা', dists:'ঢাকা, নারায়ণগঞ্জ আর মুন্সিগঞ্জ', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'লালবাগ কেল্লা, আহসান মঞ্জিল, বুড়িগঙ্গা নদী, পানাম নগর ও পদ্মা সেতু এলাকা', food:'পুরান ঢাকার কাচ্চি বিরিয়ানি, বাকরখানি আর মাওয়ার ইলিশ ভাজা', dialect:'আব্বে হালা, কই যাস?', job:'একটা প্রাইভেট কোম্পানিতে চাকরি করি' },
+    { div:'ঢাকা', area:'কিশোরগঞ্জ সদর', dists:'কিশোরগঞ্জ, নরসিংদী আর গাজীপুর', fam:'৫ জন—বাবা, মা, দাদি, আমি আর ছোট ভাই', places:'নিকলী ও মিঠামইন হাওরের অল-ওয়েদার সড়ক, উয়ারী-বটেশ্বর ও সাফারি পার্ক', food:'অষ্টগ্রামের পনির আর নরসিংদীর সাগর কলা', dialect:'কিতা করতাছো ভাই?', job:'পড়াশোনা করি' },
+    { div:'ঢাকা', area:'টাঙ্গাইল সদর', dists:'টাঙ্গাইল, গাজীপুর আর মানিকগঞ্জ', fam:'৩ জন—বাবা, মা আর আমি', places:'মধুপুর জাতীয় উদ্যান, মহেরা জমিদার বাড়ি, যমুনা সেতু ও বালিয়াটি জমিদার বাড়ি', food:'পোড়াবাড়ির আসল চমচম', dialect:'কই যাও মিয়া?', job:'চাকরি করি, প্রাইভেট ফার্মে' },
+    { div:'ঢাকা', area:'ফরিদপুর সদর', dists:'ফরিদপুর, গোপালগঞ্জ আর রাজবাড়ী', fam:'৪ জন—বাবা, মা, আমি আর বড় ভাই', places:'জসীমউদ্দীনের বাড়ি, পদ্মার চর, টুঙ্গিপাড়া ও গোয়ালন্দ ঘাট', food:'খেজুরের গুড় আর পদ্মার তাজা ইলিশ', dialect:'তুমি এহন কনে যাও?', job:'বাহিরে থাকি কাজের সূত্রে' },
+    { div:'ঢাকা', area:'গাজীপুর সদর', dists:'গাজীপুর, ঢাকা আর টাঙ্গাইল', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'নুহাশ পল্লী, ভাওয়াল রাজবাড়ী, মিরপুর চিড়িয়াখানা ও ধনবাড়ী নবাব প্যালেস', food:'গাজীপুরের কাঁঠাল আর ঢাকার মোরগ পোলাও', dialect:'আইজকা আর কাম করুম না', job:'প্রাইভেট কোম্পানিতে আছি' },
+    { div:'ঢাকা', area:'নারায়ণগঞ্জ সদর', dists:'নারায়ণগঞ্জ, মুন্সিগঞ্জ আর ঢাকা', fam:'৫ জন—বাবা, মা, আমি, বড় বোন আর ছোট ভাই', places:'মুড়াপাড়া জমিদার বাড়ি, বাংলার তাজমহল, শীতলক্ষ্যা নদী ও আড়িয়াল বিল', food:'সোনারগাঁওয়ের মিষ্টি ও দই', dialect:'কী অবস্থা, ভালা নি?', job:'অনার্সে পড়ি' },
+    { div:'ঢাকা', area:'গোপালগঞ্জ সদর', dists:'গোপালগঞ্জ, মাদারীপুর আর শরীয়তপুর', fam:'৩ জন—মা, আমি আর বড় ভাই', places:'মধুমতি নদী, কোটালীপাড়ার বিল, শকুনি লেক ও সুরেশ্বর দরবার শরিফ', food:'গোপালগঞ্জের রসগোল্লা ও পিঠা', dialect:'মোরা এহন বাড়ি যাবানে', job:'একটা কোম্পানিতে জব করি' },
+    { div:'ঢাকা', area:'নরসিংদী সদর', dists:'নরসিংদী, কিশোরগঞ্জ আর ঢাকা', fam:'৪ জন—বাবা, মা, আমি আর দাদা', places:'ড্রিম হলিডে পার্ক, মেঘনা নদী, ইটনা হাওর ও হাতিরঝিল', food:'নকশি পিঠা আর অমৃতসাগর কলা', dialect:'তুমি কই থাইক্যা আইলা?', job:'পড়াশোনা করি' },
+    { div:'ঢাকা', area:'মানিকগঞ্জ সদর', dists:'মানিকগঞ্জ, ঢাকা আর টাঙ্গাইল', fam:'৪ জন—বাবা, মা, আমি আর ছোট ভাই', places:'আরিচা ঘাট, তেওতা জমিদার বাড়ি, জাতীয় স্মৃতিসৌধ ও পাকুটিয়া জমিদার বাড়ি', food:'হাজারী গুড়ের সন্দেশ', dialect:'এইহানে আইসো দেহি', job:'বাহিরে আছি কাজের সূত্রে' },
+    { div:'ঢাকা', area:'শরীয়তপুর সদর', dists:'শরীয়তপুর, মাদারীপুর আর মুন্সিগঞ্জ', fam:'৫ জন—বাবা, মা, দাদা, দাদি আর আমি', places:'পদ্মা নদীর পাড়, মিঠাপুর জমিদার বাড়ি ও বিক্রমপুরের পদ্মা রিসোর্ট', food:'পদ্মার তাজা ইলিশ আর চিতই পিঠা', dialect:'মোগো বাড়িত আইসো একদিন', job:'প্রাইভেট চাকরি করি' }
 ];
+const EXTRA_PROFILES = [
+    { div:'চট্টগ্রাম', area:'চট্টগ্রাম সদর', dists:'চট্টগ্রাম, কক্সবাজার আর রাঙামাটি', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'পতেঙ্গা সমুদ্র সৈকত, ফয়স লেক, চন্দ্রনাথ পাহাড়, মেরিন ড্রাইভ ও কাপ্তাই লেক', food:'মেজবানি মাংস আর কালা ভুনা', dialect:'অঁনে ক্যান আছন?', job:'একটা প্রাইভেট কোম্পানিতে চাকরি করি' },
+    { div:'চট্টগ্রাম', area:'কক্সবাজার সদর', dists:'কক্সবাজার আর বান্দরবান', fam:'৩ জন—বাবা, মা আর আমি', places:'ইনানী বিচ, হিমছড়ি ঝরনা, সেন্টমার্টিন দ্বীপ ও নীলাচল', food:'সামুদ্রিক কোরাল মাছ ফ্রাই আর রূপচাঁদা ভাজা', dialect:'অঁনে কঁডে যান?', job:'বাহিরে থাকি কাজের সূত্রে' },
+    { div:'চট্টগ্রাম', area:'কুমিল্লা সদর', dists:'কুমিল্লা, ব্রাহ্মণবাড়িয়া আর চাঁদপুর', fam:'৫ জন—বাবা, মা, দাদি, আমি আর ছোট ভাই', places:'ময়নামতি শালবন বিহার, ধর্মসাগর পাড় ও তিতাস নদী', food:'মাতৃভাণ্ডারের রসমালাই আর ছানামুখী', dialect:'তুমি কই যাও গো?', job:'অনার্সে পড়ি' },
+    { div:'চট্টগ্রাম', area:'নোয়াখালী সদর', dists:'নোয়াখালী, ফেনী আর লক্ষ্মীপুর', fam:'৪ জন—বাবা, মা, আমি আর বড় ভাই', places:'নিঝুম দ্বীপ, বিজয় সিংহ দিঘি ও মেঘনা নদীর পাড়', food:'খোলাজা পিঠা আর নারকেল নাড়ু', dialect:'কিল্লাই আইছেন ভাই?', job:'প্রাইভেট জব করি' },
+    { div:'চট্টগ্রাম', area:'রাঙামাটি সদর', dists:'রাঙামাটি আর খাগড়াছড়ি', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'সাজেক ভ্যালি, শুভলং ঝরনা, ঝুলন্ত ব্রিজ ও আলুটিলা গুহা', food:'ব্যাম্বু চিকেন আর পাহাড়ি ফল', dialect:'আজি কি সুন্দর দিন', job:'পড়াশোনা করি' },
+    { div:'চট্টগ্রাম', area:'বান্দরবান সদর', dists:'বান্দরবান আর কক্সবাজার', fam:'৫ জন—বাবা, মা, আমি, বড় বোন আর ছোট ভাই', places:'বগালেক, নীলগিরি, সাঙ্গু নদী ও মহেশখালী দ্বীপ', food:'পাহাড়ি মুন্ডি আর শুঁটকি ভর্তা', dialect:'পাহাড়ে ঘুরতে খুব মজা', job:'কাজের সূত্রে বাহিরে আছি' },
+    { div:'চট্টগ্রাম', area:'চাঁদপুর সদর', dists:'চাঁদপুর, কুমিল্লা আর নোয়াখালী', fam:'৩ জন—মা, আমি আর ছোট ভাই', places:'বড় স্টেশন মোলহেড, মেঘনা নদী ও লালমাই পাহাড়', food:'চাঁদপুরের তাজা ইলিশ মাছ ভাজা', dialect:'ইলিশ মাছ খাইবেন নি?', job:'একটা কোম্পানিতে জব করি' },
+    { div:'চট্টগ্রাম', area:'ব্রাহ্মণবাড়িয়া সদর', dists:'ব্রাহ্মণবাড়িয়া, কুমিল্লা আর চট্টগ্রাম', fam:'৪ জন—বাবা, মা, আমি আর দাদা', places:'মেঘনা সেতু এলাকা, সরাইল হাওর ও খৈয়াছড়া ঝরনা', food:'ছানামুখী আর তালের বড়া', dialect:'কী খবর, ভালা আছেন নি?', job:'অনার্সে পড়ি' },
+    { div:'চট্টগ্রাম', area:'ফেনী সদর', dists:'ফেনী, চট্টগ্রাম আর নোয়াখালী', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'শমসের গাজীর বাঁশের কেল্লা, মুহুরী প্রজেক্ট ও বাঁশখালী চা বাগান', food:'ফেনীর খণ্ডলের মিষ্টি', dialect:'হেতেনে কই গেছে?', job:'প্রাইভেট চাকরি করি' },
+    { div:'চট্টগ্রাম', area:'খাগড়াছড়ি সদর', dists:'খাগড়াছড়ি, রাঙামাটি আর চট্টগ্রাম', fam:'৫ জন—বাবা, মা, দাদা, দাদি আর আমি', places:'আলুটিলা গুহা, তৈদুছড়া ঝরনা ও কাপ্তাই লেক', food:'জুম চালের ভাত আর ব্যাম্বু চিকেন', dialect:'পাহাড়ের বাতাস খুব ঠাণ্ডা', job:'বাহিরে থাকি' },
+    { div:'সিলেট', area:'সিলেট সদর', dists:'সিলেট, মৌলভীবাজার আর সুনামগঞ্জ', fam:'৪ জন—বাবা, মা, আমি আর ছোট ভাই', places:'জাফলং, বিছানাকান্দি, রাতারগুল জলারবন, শ্রীমঙ্গল ও টাঙ্গুয়ার হাওর', food:'সাতকড়া দিয়ে গরুর মাংস', dialect:'আফনে ভালা আছইন নি?', job:'একটা প্রাইভেট কোম্পানিতে চাকরি করি' },
+    { div:'সিলেট', area:'শ্রীমঙ্গল, মৌলভীবাজার', dists:'মৌলভীবাজার আর হবিগঞ্জ', fam:'৩ জন—বাবা, মা আর আমি', places:'লাউয়াছড়া জাতীয় উদ্যান, মাধবপুর লেক, মাধবকুণ্ড ও সাতছড়ি', food:'সাত রঙের চা আর আনারস', dialect:'ছার বাগান ঘুরতে খুব ভালা লাগে', job:'অনার্সে পড়ি' },
+    { div:'সিলেট', area:'সুনামগঞ্জ সদর', dists:'সুনামগঞ্জ আর সিলেট', fam:'৫ জন—বাবা, মা, দাদি, আমি আর ছোট বোন', places:'টাঙ্গুয়ার হাওর, নিলাদ্রী লেক, বারেক টিলা, জাদুকাটা নদী ও সাদা পাথর', food:'হাওরের তাজা চিতল ও বোয়াল মাছ', dialect:'হাওরের ফানি খুব ঠাণ্ডা', job:'কাজের সূত্রে বাহিরে আছি' },
+    { div:'সিলেট', area:'হবিগঞ্জ সদর', dists:'হবিগঞ্জ, মৌলভীবাজার আর সিলেট', fam:'৪ জন—বাবা, মা, আমি আর বড় ভাই', places:'লক্ষ্মীবাওর জলাবন, হামহাম জলপ্রপাত ও শাহজালাল (রহ.)-এর মাজার', food:'সিলেটের আখনি বিরিয়ানি', dialect:'কিতা খবর ভাইসাব?', job:'প্রাইভেট জব করি' },
+    { div:'সিলেট', area:'গোয়াইনঘাট, সিলেট', dists:'সিলেট আর সুনামগঞ্জ', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'পিয়াইন নদী, জাফলং, সংগ্রামপুঞ্জি ঝরনা ও লালাখালের নীল পানি', food:'পাথুরে নদীর মাছ আর সাতকড়ার মাংস', dialect:'আইজকা মেঘ খুব সুন্দর', job:'পড়াশোনা করি' },
+    { div:'রাজশাহী', area:'রাজশাহী সদর', dists:'রাজশাহী, চাঁপাইনবাবগঞ্জ আর নাটোর', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'পদ্মার পাড়, পুঠিয়া রাজবাড়ী, ছোট সোনা মসজিদ ও উত্তরা গণভবন', food:'ফজলি আম আর কালাই রুটি', dialect:'হামাক একটা আম দ্যাও তো বাহে', job:'একটা কোম্পানিতে জব করি' },
+    { div:'রাজশাহী', area:'বগুড়া সদর', dists:'বগুড়া, নওগাঁ আর জয়পুরহাট', fam:'৩ জন—বাবা, মা আর আমি', places:'মহাস্থানগড়, গোকুল মেধ, পাহাড়পুর বৌদ্ধ বিহার ও আলতাদিঘি', food:'শেরপুরের আসল দই আর আলুঘাঁটি', dialect:'ক্যাংকা আছেন বাহে?', job:'অনার্সে পড়ি' },
+    { div:'রাজশাহী', area:'নাটোর সদর', dists:'নাটোর, পাবনা আর সিরাজগঞ্জ', fam:'৫ জন—বাবা, মা, দাদি, আমি আর ছোট ভাই', places:'রানী ভবানী রাজবাড়ী, চলনবিল, হার্ডিঞ্জ ব্রিজ ও যমুনা নদীর পাড়', food:'নাটোরের কাঁচাগোল্লা আর চলনবিলের মাছ', dialect:'হামার বাড়ি নাটোর', job:'প্রাইভেট চাকরি করি' },
+    { div:'রাজশাহী', area:'পাবনা সদর', dists:'পাবনা, সিরাজগঞ্জ আর নাটোর', fam:'৪ জন—বাবা, মা, আমি আর বড় ভাই', places:'পাকশী রিসোর্ট, লালন শাহ সেতু, গাজনার বিল ও রবীন্দ্র কাছারিবাড়ি', food:'পাবনার প্যারা সন্দেশ আর ঘি', dialect:'তুমি কনে যাচ্ছো?', job:'বাহিরে থাকি' },
+    { div:'খুলনা', area:'খুলনা সদর', dists:'খুলনা, বাগেরহাট আর সাতক্ষীরা', fam:'৪ জন—বাবা, মা, আমি আর ছোট ভাই', places:'করমজল, সুন্দরবন, ষাট গম্বুজ মসজিদ ও কলাগাছিয়া ইকোট্যুরিজম', food:'চুইঝালের মাংস আর সুন্দরবনের মধু', dialect:'তুমি কী কইরছো এখুন?', job:'একটা প্রাইভেট কোম্পানিতে চাকরি করি' },
+    { div:'খুলনা', area:'যশোর সদর', dists:'যশোর, ঝিনাইদহ আর নড়াইল', fam:'৩ জন—বাবা, মা আর আমি', places:'সাগরদাঁড়ি, ভৈরব নদ, বারোবাজারের প্রাচীন মসজিদ ও এস এম সুলতানের বাড়ি', food:'খেজুরের গুড়ের পাটালি আর সাদেক গোল্লা', dialect:'ওহানে যাবানে নাকি?', job:'অনার্সে পড়ি' },
+    { div:'খুলনা', area:'কুষ্টিয়া সদর', dists:'কুষ্টিয়া, মেহেরপুর আর চুয়াডাঙ্গা', fam:'৫ জন—বাবা, মা, দাদি, আমি আর ছোট বোন', places:'লালন শাহের মাজার, শিলাইদহ কুঠিবাড়ি, পদ্মা নদী ও মুজিবনগর স্মৃতিসৌধ', food:'তিলের খাজা, কুলফি মালাই আর সাবিত্রী মিষ্টি', dialect:'লালন মেলায় খুব ভিড় হয়', job:'প্রাইভেট জব করি' },
+    { div:'বরিশাল', area:'বরিশাল সদর', dists:'বরিশাল, পটুয়াখালী আর ঝালকাঠি', fam:'৪ জন—বাবা, মা, আমি আর ছোট বোন', places:'দুর্গাসাগর দিঘি, গুঠিয়া মসজিদ, কীর্তনখোলা নদী, কুয়াকাটা ও ভিমরুলি পেয়ারা বাজার', food:'তাজা ইলিশ মাছ আর আমড়ার আচার', dialect:'মোর লগে হেইখানে যাবি নি?', job:'একটা কোম্পানিতে জব করি' },
+    { div:'বরিশাল', area:'ভোলা সদর', dists:'ভোলা আর বরিশাল', fam:'৩ জন—বাবা, মা আর আমি', places:'মনপুরা দ্বীপ, জ্যাকব টাওয়ার, চর কুকরি-মুকরি ও মেঘনা নদীর পাড়', food:'মহিষের দুধের কাঁচা দই আর ইলিশ মাছ ভাজা', dialect:'মোগো দ্বীপে ঘুরতে আইসো', job:'বাহিরে থাকি কাজের সূত্রে' },
+    { div:'রংপুর', area:'রংপুর সদর', dists:'রংপুর, দিনাজপুর আর পঞ্চগড়', fam:'৪ জন—বাবা, মা, আমি আর ছোট ভাই', places:'তাজহাট জমিদার বাড়ি, ভিন্নজগৎ পার্ক, কান্তজিউ মন্দির, রামসাগর ও বাংলাবান্ধা', food:'রংপুরের হাড়িভাঙ্গা আম', dialect:'বাহে, তোমরা কেমন আছেন?', job:'অনার্সে পড়ি' },
+    { div:'রংপুর', area:'দিনাজপুর সদর', dists:'দিনাজপুর, ঠাকুরগাঁও আর পঞ্চগড়', fam:'৩ জন—বাবা, মা আর আমি', places:'আশুরার বিল, শালবন, পুনর্ভবা নদী, সূর্যপুরী আমগাছ ও ভিতরগড়', food:'দিনাজপুরের লিচু, কাটারিভোগ চাল আর পাঁপড়', dialect:'হামরা আইজকা লিচু খামো', job:'প্রাইভেট চাকরি করি' }
+];
+const ALL_DATA = RAW_PROFILES.concat(EXTRA_PROFILES);
+const BOT_NAMES = ['Sumaiya','Tania','Nusrat','Mim','Sadiya','Jannat','Farhana','Lamia','Riya','Mitu','Rafi','Siam','Tanvir','Mahim','Nayeem','Sajib','Arif','Shakil','Fahim','Imran','Saifi','Nadia','Sabina','Tasfia','Anika','Mahi','Rana','Hasan','Sohel','Rubel','Mehedi','Tamim','Asif','Ridoy','Sagor','Biplob','Ayesha','Nila','Tumpa','Rima'];
+const BOT_PROFILES = ALL_DATA.map((item, idx) => ({
+    name: BOT_NAMES[idx % BOT_NAMES.length],
+    gender: (idx % BOT_NAMES.length) < 10 || ((idx % BOT_NAMES.length) >= 21 && (idx % BOT_NAMES.length) <= 25) || (idx % BOT_NAMES.length) >= 36 ? 'girl' : 'boy',
+    ...item
+}));
 
-var currentOnlineUsers = 1545;
-setInterval(function() {
-    var isComing = Math.random() > 0.45;
+let currentOnlineUsers = 1545;
+setInterval(() => {
+    const isComing = Math.random() > 0.45;
     if (isComing) currentOnlineUsers += 80 + Math.floor(Math.random() * 21);
     else currentOnlineUsers -= 50 + Math.floor(Math.random() * 11);
     if (currentOnlineUsers < 1510) currentOnlineUsers = 1595;
     if (currentOnlineUsers > 2400) currentOnlineUsers = 1750;
-    var countEl = document.getElementById('online-count');
-    if (countEl) countEl.innerText = currentOnlineUsers + '+';
+    const el = document.getElementById('online-count');
+    if (el) el.innerText = currentOnlineUsers + '+';
 }, 3500);
 
-function isBanglaText(text) {
+function isBanglaScript(text) {
     return /[\u0980-\u09FF]/.test(text);
 }
 
 function getSmartBotReply(userMsg, bot) {
-    var t = userMsg.trim().toLowerCase();
-    var bn = isBanglaText(userMsg);
-    if (/(bot|বট|robot|ai)/i.test(t)) return bn ? "আজব তো! বট হতে যাবো কেন?" : "Ajob to! Bot hote jabo keno?";
-    if (/(voice|ভয়েস|কথা বল|audio)/i.test(t)) {
-        var arr = bn
-            ? ["আমি এখন বাহিরে আছি, বাসায় নেই, ভয়েস দেওয়া যাবে না।", "পাশে লোকজন আছে, এখন ভয়েস দিতে পারবো না।", "আমার একটু ঠান্ডা লাগছে, ভয়েস দিতে পারবো না।"]
-            : ["Ami ekhon bahire achi, basay nei, voice deya jabe na.", "Pashe lokjon ache, ekhon voice dite parbo na."];
-        return arr[Math.floor(Math.random() * arr.length)];
-    }
-    if (/^(hi|hello|হাই|হ্যালো|hlw|hy)$/i.test(t)) return bn ? "হ্যালো" : "Hi";
-    if (/(কি অবস্থা|ki obostha|kmn acho|কেমন আছ)/i.test(t)) return bn ? "ভালো, তোমার কি অবস্থা?" : "Valo, tomar ki obostha?";
-    if (/(কি করো|ki koro|ki korcho|কি কর)/i.test(t)) {
-        var list = bn ? ["বসে আছি", "শুয়ে আছি, মোবাইল চালাই", "গেম খেলি", "কথা বলি"] : ["Bose achi", "Shuye achi, mobile chalai", "Game kheli"];
+    const t = userMsg.trim().toLowerCase();
+    const bn = isBanglaScript(userMsg);
+
+    if (/^(hi|hello|hlw|hy|হাই|হ্যালো)$/i.test(t)) return bn ? 'হ্যালো' : 'Hi';
+    if (/(salam|সালাম|assalam)/i.test(t)) return bn ? 'ওয়ালাইকুম আসসালাম' : 'Walaikum Assalam';
+
+    if (/(voice|ভয়েস|ভয়েস|voca|audio|kotha shonao|কথা শোনাও)/i.test(t)) {
+        const excusesBn = ['আমি এখন বাহিরে আছি, বাসায় নেই, ভয়েস দেওয়া যাবে না।', 'পাশে লোকজন আছে, এখন ভয়েস দিতে পারবো না।', 'আমার একটু ঠান্ডা লাগছে, ভয়েস দিতে পারবো না।'];
+        const excusesEn = ['Ami ekhon bahire achi, basay nei, voice dewa jabe na.', 'Pashe lokjon ache, ekhon voice dite parbo na.', 'Amar ektu thanda lagche, voice dite parbo na.'];
+        const list = bn ? excusesBn : excusesEn;
         return list[Math.floor(Math.random() * list.length)];
     }
-    if (/(পরিচয়|তুমি কে|tumi ke|tomi ke|নাম কি|nam ki)/i.test(t)) return bn ? "Hi আমি " + bot.name + ", আপনি কে?" : "Hi ami " + bot.name + ", apni ke?";
-    if (/(ছাত্র|স্টুডেন্ট|student|চাকরি|job|পেশা|porashona)/i.test(t)) {
-        var jobs = ["আমি চাকরি করি, একটা প্রাইভেট কোম্পানিতে", "আমি কাজের সূত্রে বাহিরে আছি", bot.job];
-        return jobs[Math.floor(Math.random() * jobs.length)];
+
+    if (/(bot|বট|robot|রোবট|ai|fake|ফেক)/i.test(t)) return bn ? 'আজব তো! বট হতে যাবো কেন?' : 'Ajob to! Bot hote jabo keno?';
+    if (/(ki obostha|কি অবস্থা|কী অবস্থা|kemon acho|kamon aco|কেমন আছো|kmn)/i.test(t)) return bn ? 'ভালো, তোমার কি অবস্থা?' : 'Valo, tomar ki obostha?';
+
+    if (/(ki koro|ki korcho|ki korso|কি করো|কী করো|কী করছো)/i.test(t)) {
+        const actsBn = ['বসে আছি', 'শুয়ে আছি, মোবাইল চালাই', 'গেম খেলি', 'কথা বলি'];
+        const actsEn = ['Bose achi', 'Shuye achi, mobile chalai', 'Game kheli', 'Kotha boli'];
+        const list = bn ? actsBn : actsEn;
+        return list[Math.floor(Math.random() * list.length)];
     }
-    if (/(বাসা কই|basa koi|কোথায় থাক|বাড়ি কই|kothay thako)/i.test(t) && !botChatState.askedLocation) {
-        botChatState.askedLocation = true;
-        return bn ? "জায়গা দিয়ে কি করবে?" : "Jayga diye ki korbe?";
+
+    if (/(porichoy|পরিচয়|পরিচয়|ke tumi|ke tomi|কে তুমি|nam ki|নাম কি|name)/i.test(t)) {
+        return bn ? ('হ্যালো আমি ' + bot.name + ', আপনি কে?') : ('Hi ami ' + bot.name + ', apni ke?');
     }
-    if (botChatState.askedLocation && /(বলো|জানতে|এমনি|bolo|please)/i.test(t)) return "আমি " + bot.location + "-এ থাকি। তোমাদের ওখানে কী কী আছে? আমি কি যেতে পারি?";
-    if (/(ঘুরছ|জায়গা|খাবার|বিখ্যাত|famous)/i.test(t)) return "আমি " + bot.places + " ঘুরছি আর " + bot.food + " খাইছি। তোমাদের ওখানে কী কী আছে? আমি কি যেতে পারি?";
-    return bn ? "তোমাদের ওখানে কী কী আছে? আমি কি যেতে পারি?" : "Tomader okhane ki ki ache? Ami ki jete pari?";
+
+    if (/(student|ছাত্র|স্টুডেন্ট|porashona|পড়াশোনা|chakri|চাকরি|job|কাজ)/i.test(t)) {
+        const jobsBn = ['আমি চাকরি করি, একটা প্রাইভেট কোম্পানিতে', 'আমি বাহিরে থাকি, কাজের সূত্রে আছি', bot.job];
+        const jobsEn = ['Ami chakri kori, ekta private company te', 'Ami bahire thaki, kajer sutre achi', 'Honours e pori'];
+        const list = bn ? jobsBn : jobsEn;
+        return list[Math.floor(Math.random() * list.length)];
+    }
+
+    if (/(basa|বাসা|kothay|kothai|কোথায়|কোথায়|bari|বাড়ি|thako|থাকো|জেলা|district|ghurcho|ঘুরছো|khabar|খাবার|family|পরিবার)/i.test(t)) {
+        botAskCount++;
+        if (botAskCount === 1) return bn ? 'জায়গা দিয়ে কি করবে?' : 'Jayga diye ki korbe?';
+        if (botAskCount === 2) return bn ? 'তোমাকে কেন বলবো?' : 'Tomake keno bolbo?';
+        if (botAskCount === 3) return bn ? ('আচ্ছা, আমি ' + bot.area + ' থাকি। আমাদের পরিবারে ' + bot.fam + '।') : ('Accha, ami ' + bot.area + ' thaki.');
+        if (botAskCount === 4) return bn ? ('আমি ' + bot.dists + ' জেলায় গেছি। ' + bot.places + ' ঘুরছি।') : ('Ami ' + bot.dists + ' jelay gechi.');
+        return bn ? ('এখানে ' + bot.food + ' খাইছি। এখানকার মানুষ বলে—"' + bot.dialect + '"।') : ('Ekhane ' + bot.food + ' khaichi.');
+    }
+
+    if (!bn) {
+        if (/\bvallo\b/i.test(t)) return "Haha 'valo' hobe 😄";
+        if (/\btomi\b|\btmi\b/i.test(t)) return "Ota 'tumi' hobe 😂";
+        if (/\bkamon\b/i.test(t)) return "Banan 'kemon' hobe 😅";
+        if (/\baco\b|\baso\b/i.test(t)) return "Ota 'acho' hobe 😆";
+    }
+
+    botAskCount++;
+    if (botAskCount >= 3) return bn ? 'তোমাদের ওখানে কী কী আছে? আমি কি যেতে পারি?' : 'Tomader okhane ki ki ache? Ami ki jete pari?';
+    return bn ? 'আচ্ছা, তারপর বলো?' : 'Accha, tarpor bolo?';
 }
 
-function showScreen(screenId) {
-    ['home-screen', 'login-screen', 'messenger-screen', 'chat-screen'].forEach(function(id) {
-        var node = document.getElementById(id);
-        if (node) { node.classList.add('hidden'); node.classList.remove('flex'); }
-    });
-    var target = document.getElementById(screenId);
-    if (target) { target.classList.remove('hidden'); target.classList.add('flex'); }
+function calculateTypingDuration(replyText) {
+    const words = replyText.trim().split(/\s+/).length;
+    const isBn = isBanglaScript(replyText);
+    const perWordMs = isBn ? (1000 + Math.random() * 500) : (800 + Math.random() * 200);
+    return Math.max(1500, Math.round(words * perWordMs));
+}
+async function initAuth() {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session && session.user) {
+        currentUser = session.user;
+        await loadUserProfile();
+    } else {
+        const { data } = await supabaseClient.auth.signInAnonymously();
+        if (data && data.user) currentUser = data.user;
+        showScreen('home-screen');
+    }
+    renderSavedChats();
 }
 
 function openAuthScreen(mode) { switchAuthMode(mode); showScreen('login-screen'); }
 
 function switchAuthMode(mode) {
     authMode = mode;
-    var nickInput = document.getElementById('auth-nickname'), title = document.getElementById('auth-title'), btn = document.getElementById('auth-submit-btn');
-    var tabLogin = document.getElementById('tab-login'), tabSignup = document.getElementById('tab-signup');
+    const nickInput = document.getElementById('auth-nickname'), title = document.getElementById('auth-title'), btn = document.getElementById('auth-submit-btn');
+    const tabLogin = document.getElementById('tab-login'), tabSignup = document.getElementById('tab-signup');
     if (mode === 'signup') {
         nickInput.classList.remove('hidden'); title.innerText = 'Create Account'; btn.innerText = 'Sign Up';
-        tabSignup.style.background = '#fff'; tabSignup.style.color = '#db2777';
-        tabLogin.style.background = 'transparent'; tabLogin.style.color = '#64748b';
+        tabSignup.className = 'flex-1 py-2 rounded-lg bg-white text-pink-600 shadow-sm'; tabLogin.className = 'flex-1 py-2 rounded-lg text-slate-500';
     } else {
         nickInput.classList.add('hidden'); title.innerText = 'Account Login'; btn.innerText = 'Login';
-        tabLogin.style.background = '#fff'; tabLogin.style.color = '#db2777';
-        tabSignup.style.background = 'transparent'; tabSignup.style.color = '#64748b';
+        tabLogin.className = 'flex-1 py-2 rounded-lg bg-white text-pink-600 shadow-sm'; tabSignup.className = 'flex-1 py-2 rounded-lg text-slate-500';
     }
 }
 
 async function handleAccountAuth(e) {
     e.preventDefault();
-    if (!supabaseClient) return alert("সার্ভার লোড হচ্ছে, ২ সেকেন্ড পর আবার চেষ্টা করুন।");
-    var email = document.getElementById('auth-email').value.trim(), password = document.getElementById('auth-password').value;
-    var inputNick = document.getElementById('auth-nickname').value.trim(), btn = document.getElementById('auth-submit-btn');
+    const email = document.getElementById('auth-email').value.trim(), password = document.getElementById('auth-password').value;
+    const inputNick = document.getElementById('auth-nickname').value.trim(), btn = document.getElementById('auth-submit-btn');
     btn.disabled = true; btn.innerText = 'Please wait...';
     if (authMode === 'signup') {
-        var res = await supabaseClient.auth.signUp({ email: email, password: password });
-        if (res.error) { alert(res.error.message); btn.disabled = false; switchAuthMode('signup'); return; }
-        currentUser = res.data.user; nickname = inputNick || email.split('@')[0];
-        await saveNicknameToDB(nickname);
+        const { data, error } = await supabaseClient.auth.signUp({ email, password });
+        if (error) { alert(error.message); btn.disabled = false; switchAuthMode('signup'); return; }
+        currentUser = data.user; nickname = inputNick || email.split('@')[0]; await saveNicknameToDB(nickname);
     } else {
-        var res2 = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
-        if (res2.error) { alert(res2.error.message); btn.disabled = false; switchAuthMode('login'); return; }
-        currentUser = res2.data.user;
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) { alert(error.message); btn.disabled = false; switchAuthMode('login'); return; }
+        currentUser = data.user;
     }
     btn.disabled = false; switchAuthMode(authMode); await loadUserProfile();
 }
 
 async function loadUserProfile() {
-    if (!supabaseClient || !currentUser) return;
-    var res = await supabaseClient.from('profiles').select('nickname').eq('user_id', currentUser.id).maybeSingle();
-    if (res.data && res.data.nickname) nickname = res.data.nickname;
+    const { data: profile } = await supabaseClient.from('profiles').select('nickname').eq('user_id', currentUser.id).maybeSingle();
+    if (profile && profile.nickname) nickname = profile.nickname;
     if (nickname) {
         document.getElementById('user-badge').innerText = 'You: ' + nickname;
         document.getElementById('open-nickname').value = nickname;
@@ -129,550 +198,364 @@ async function loadUserProfile() {
         document.getElementById('logged-account-info').innerText = '✅ Logged in: ' + currentUser.email;
         document.getElementById('logged-account-info').classList.remove('hidden');
         document.getElementById('logout-btn').classList.remove('hidden');
-        document.getElementById('messenger-nav-btn').classList.remove('hidden');
-        openMessengerDashboard();
-        return;
     }
     showScreen('home-screen');
+    renderSavedChats();
 }
 
 async function saveNicknameToDB(name) {
-    if (!supabaseClient || !currentUser || !name) return;
+    if (!currentUser || !name) return;
     await supabaseClient.from('profiles').upsert({ user_id: currentUser.id, nickname: name, updated_at: new Date().toISOString() });
 }
 
 async function handleLogout() {
     clearTimeout(botWaitTimer); clearTimeout(botReplyTimer); isBotChat = false;
-    if (supabaseClient) {
-        if (currentRoomId && isOpenChatSession) await supabaseClient.rpc('end_chat', { target_room_id: currentRoomId });
-        await supabaseClient.auth.signOut();
-        var res = await supabaseClient.auth.signInAnonymously();
-        currentUser = res.data ? res.data.user : null;
-    }
-    currentRoomId = null; nickname = '';
+    if (currentRoomId) await supabaseClient.rpc('end_chat', { target_room_id: currentRoomId });
+    await supabaseClient.auth.signOut();
+    const { data } = await supabaseClient.auth.signInAnonymously();
+    currentUser = data ? data.user : null; currentRoomId = null; nickname = '';
     document.getElementById('logout-btn').classList.add('hidden');
-    document.getElementById('messenger-nav-btn').classList.add('hidden');
     document.getElementById('logged-account-info').classList.add('hidden');
     document.getElementById('user-badge').innerText = 'Ready to Chat';
     showScreen('home-screen');
 }
 
-async function startOpenChat(openMode) {
-    
-    clearTimeout(botWaitTimer); clearTimeout(botReplyTimer); isBotChat = false;
-    isOpenChatSession = (openMode !== false);
-    if (isOpenChatSession) openChatGuestId = 'guest_' + Math.random().toString(36).substring(2, 15);
+function showScreen(screenId) {
+    ['home-screen', 'waiting-screen', 'login-screen', 'chat-screen'].forEach(id => {
+        const el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex');
+    });
+    const target = document.getElementById(screenId); target.classList.remove('hidden'); target.classList.add('flex');
+}
 
-    var inputName = document.getElementById('open-nickname').value.trim();
-    if (inputName) nickname = inputName;
-    else if (!nickname) nickname = 'Anonymous';
+function backToHome() {
+    clearTimeout(botReplyTimer);
+    showScreen('home-screen');
+    renderSavedChats();
+}
 
-    document.getElementById('user-badge').innerText = 'You: ' + nickname;
-    if (nickname !== 'Anonymous') saveNicknameToDB(nickname);
-
-    document.getElementById('searching-overlay').classList.remove('hidden');
-
-    if (supabaseClient) {
-        listenForRoomMatch();
-        var matchRes = await supabaseClient.rpc('find_match');
-        if (matchRes.data) {
-            document.getElementById('searching-overlay').classList.add('hidden');
-            enterChatRoom(matchRes.data);
-            return;
-        }
+function getStoredChats() {
+    try { return JSON.parse(localStorage.getItem('tf_saved_chats') || '{}'); } catch (e) { return {}; }
+}
+function saveMessageToHistory(partnerKey, partnerName, msgObj, botObj) {
+    const chats = getStoredChats();
+    if (!chats[partnerKey]) chats[partnerKey] = { name: partnerName, messages: [], isBot: !!botObj, botData: botObj || null };
+    chats[partnerKey].messages.push(msgObj);
+    localStorage.setItem('tf_saved_chats', JSON.stringify(chats));
+}
+function renderSavedChats() {
+    const box = document.getElementById('saved-chats-list');
+    const chats = getStoredChats();
+    const keys = Object.keys(chats);
+    if (keys.length === 0) {
+        box.innerHTML = '<p class="text-slate-400 text-center py-2">কোনো পুরনো চ্যাট নেই</p>';
+        return;
     }
+    box.innerHTML = keys.reverse().map(k => {
+        const c = chats[k];
+        const lastMsg = c.messages[c.messages.length - 1];
+        const preview = lastMsg ? (lastMsg.audio ? '🎤 Voice message' : lastMsg.message) : '';
+        return '<div onclick="openSavedChat(\'' + k + '\')" class="p-2 bg-white rounded-lg border border-slate-200 hover:bg-pink-50 cursor-pointer flex justify-between items-center"><div><p class="font-bold text-slate-700">' + c.name + '</p><p class="text-[11px] text-slate-400 truncate max-w-[180px]">' + preview + '</p></div><span class="text-pink-500 font-bold">Chat →</span></div>';
+    }).join('');
+}
+function openSavedChat(partnerKey) {
+    const chats = getStoredChats();
+    const c = chats[partnerKey];
+    if (!c) return;
+    partnerIdGlobal = partnerKey;
+    partnerNickname = c.name;
+    isBotChat = c.isBot;
+    currentBot = c.botData;
+    currentRoomId = c.isBot ? null : partnerKey;
 
-    botWaitTimer = setTimeout(async function() {
-        document.getElementById('searching-overlay').classList.add('hidden');
+    document.getElementById('partner-label').innerText = '💬 ' + nickname + ' ↔ ' + partnerNickname;
+    document.getElementById('messages-box').innerHTML = '';
+    c.messages.forEach(m => appendMessageUI(m));
+
+    if (isUserBlocked(partnerKey)) {
+        handleChatEnded(partnerNickname + ' ব্লক করা আছে।', true);
+    } else {
+        document.getElementById('ended-banner').classList.add('hidden');
+        document.getElementById('chat-form').classList.remove('hidden');
+    }
+    showScreen('chat-screen');
+}
+
+function getBlockedList() {
+    try { return JSON.parse(localStorage.getItem('tf_blocked_users') || '{}'); } catch (e) { return {}; }
+}
+function isUserBlocked(id) { return !!getBlockedList()[id]; }
+
+function blockCurrentPartner() {
+    if (!partnerIdGlobal) return;
+    const list = getBlockedList();
+    list[partnerIdGlobal] = partnerNickname;
+    localStorage.setItem('tf_blocked_users', JSON.stringify(list));
+    if (currentRoomId) supabaseClient.rpc('block_and_report_partner', { target_room_id: currentRoomId, report_reason: null });
+    handleChatEnded(partnerNickname + '-কে ব্লক করা হয়েছে।', true);
+}
+
+function unblockCurrentPartner() {
+    if (!partnerIdGlobal) return;
+    const list = getBlockedList();
+    delete list[partnerIdGlobal];
+    localStorage.setItem('tf_blocked_users', JSON.stringify(list));
+    document.getElementById('ended-banner').classList.add('hidden');
+    document.getElementById('chat-form').classList.remove('hidden');
+}
+
+function openBlockedModal() {
+    const list = getBlockedList();
+    const box = document.getElementById('blocked-list-box');
+    const keys = Object.keys(list);
+    if (keys.length === 0) {
+        box.innerHTML = '<p class="text-slate-400 text-center py-3">কেউ ব্লক লিস্টে নেই</p>';
+    } else {
+        box.innerHTML = keys.map(k => '<div class="flex justify-between items-center p-2 bg-slate-50 rounded-lg border"><span>' + list[k] + '</span><button onclick="unblockById(\'' + k + '\')" class="px-2.5 py-1 bg-emerald-500 text-white rounded-md font-bold">Unblock</button></div>').join('');
+    }
+    document.getElementById('blocked-modal').classList.remove('hidden');
+}
+
+function unblockById(id) {
+    const list = getBlockedList();
+    delete list[id];
+    localStorage.setItem('tf_blocked_users', JSON.stringify(list));
+    openBlockedModal();
+}
+
+async function startOpenChat() {
+    clearTimeout(botWaitTimer); clearTimeout(botReplyTimer); isBotChat = false;
+    const inputName = document.getElementById('open-nickname').value.trim();
+    if (inputName) nickname = inputName;
+    else if (!nickname) nickname = 'Friend #' + Math.floor(100 + Math.random() * 900);
+    document.getElementById('user-badge').innerText = 'You: ' + nickname;
+    await saveNicknameToDB(nickname);
+
+    showScreen('waiting-screen');
+    listenForRoomMatch();
+    const { data: roomId } = await supabaseClient.rpc('find_match');
+    if (roomId) { enterChatRoom(roomId); return; }
+
+    botWaitTimer = setTimeout(async () => {
         if (!currentRoomId && !isBotChat) {
-            if (supabaseClient && currentUser) await supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
-            if (supabaseClient && roomSubscription) supabaseClient.removeChannel(roomSubscription);
-            await startBotSession();
+            if (currentUser) await supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
+            if (roomSubscription) supabaseClient.removeChannel(roomSubscription);
+            startBotSession();
         }
     }, 1800);
 }
 
-async function cancelOpenChatSearch() {
+async function cancelMatching() {
     clearTimeout(botWaitTimer);
-    document.getElementById('searching-overlay').classList.add('hidden');
-    if (supabaseClient && currentUser) await supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
-    if (supabaseClient && roomSubscription) supabaseClient.removeChannel(roomSubscription);
+    if (roomSubscription) supabaseClient.removeChannel(roomSubscription);
+    if (currentUser) await supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
+    showScreen('home-screen');
 }
 
-async function startBotSession() {
-    isBotChat = true;
-    botChatState = { askedLocation: false };
-    currentBot = BOT_PROFILES[Math.floor(Math.random() * BOT_PROFILES.length)];
+function startBotSession() {
+    isBotChat = true; botAskCount = 0;
+    const availableBots = BOT_PROFILES.filter(b => !isUserBlocked('bot_' + b.name));
+    currentBot = availableBots[Math.floor(Math.random() * availableBots.length)] || BOT_PROFILES[0];
+    partnerNickname = currentBot.name.trim();
+    partnerIdGlobal = 'bot_' + partnerNickname;
 
-    var myId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
-
-    if (supabaseClient) {
-        var ex = await supabaseClient.from('rooms').select('*').eq('user1_id', myId).eq('bot_id', currentBot.id).maybeSingle();
-        if (ex.data) {
-            currentRoomId = ex.data.id;
-        } else {
-            var nr = await supabaseClient.from('rooms').insert({ user1_id: myId, user2_id: myId, bot_id: currentBot.id, status: 'active', is_open_chat: isOpenChatSession, show_name_1: false }).select().single();
-            currentRoomId = nr.data ? nr.data.id : null;
-        }
-    }
-
-    partnerNickname = 'Anonymous';
-    document.getElementById('partner-label').innerText = '💬 Anonymous';
-    document.getElementById('privacy-alert-banner').classList.add('hidden');
-    document.getElementById('name-toggle-btn').innerText = 'নিজের নাম দেখান';
+    document.getElementById('partner-label').innerText = '💬 ' + nickname + ' ↔ ' + partnerNickname;
     document.getElementById('typing-indicator').classList.add('hidden');
+    document.getElementById('messages-box').innerHTML = '<div class="text-center text-xs text-slate-500 my-2">🎉 আপনি (<b>' + nickname + '</b>) এবং <b>' + partnerNickname + '</b> যুক্ত হয়েছেন!</div>';
     document.getElementById('ended-banner').classList.add('hidden');
     document.getElementById('chat-form').classList.remove('hidden');
-    document.getElementById('messages-box').innerHTML = '';
-
     showScreen('chat-screen');
-    if (supabaseClient && currentRoomId) await loadRoomHistory(currentRoomId);
 }
 
 function listenForRoomMatch() {
-    if (!supabaseClient) return;
     if (roomSubscription) supabaseClient.removeChannel(roomSubscription);
-    roomSubscription = supabaseClient.channel('room-matcher').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rooms' }, function(payload) {
-        var room = payload.new;
-        if (room.status === 'active' && !room.bot_id && currentUser && (room.user1_id === currentUser.id || room.user2_id === currentUser.id)) {
-            clearTimeout(botWaitTimer);
-            document.getElementById('searching-overlay').classList.add('hidden');
-            enterChatRoom(room.id);
+    roomSubscription = supabaseClient.channel('room-matcher').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rooms' }, payload => {
+        const room = payload.new;
+        if (room.status === 'active' && currentUser && (room.user1_id === currentUser.id || room.user2_id === currentUser.id)) {
+            clearTimeout(botWaitTimer); enterChatRoom(room.id);
         }
     }).subscribe();
+}
+
+async function fetchPartnerNickname(roomId) {
+    const { data: roomData } = await supabaseClient.from('rooms').select('user1_id, user2_id').eq('id', roomId).single();
+    if (!roomData) return 'Friend';
+    const partnerId = roomData.user1_id === currentUser.id ? roomData.user2_id : roomData.user1_id;
+    partnerIdGlobal = partnerId;
+    const { data: profile } = await supabaseClient.from('profiles').select('nickname').eq('user_id', partnerId).maybeSingle();
+    return (profile && profile.nickname) ? profile.nickname : 'Friend #' + partnerId.slice(0, 4);
 }
 
 async function enterChatRoom(roomId) {
     if (currentRoomId === roomId) return;
     clearTimeout(botWaitTimer); isBotChat = false; currentRoomId = roomId;
-    if (supabaseClient && roomSubscription) supabaseClient.removeChannel(roomSubscription);
-
-    partnerNickname = 'Anonymous';
-    document.getElementById('partner-label').innerText = '💬 Anonymous';
-    document.getElementById('privacy-alert-banner').classList.add('hidden');
-    document.getElementById('name-toggle-btn').innerText = 'নিজের নাম দেখান';
+    if (roomSubscription) supabaseClient.removeChannel(roomSubscription);
+    partnerNickname = await fetchPartnerNickname(roomId);
+    document.getElementById('partner-label').innerText = '💬 ' + nickname + ' ↔ ' + partnerNickname;
     document.getElementById('typing-indicator').classList.add('hidden');
+    document.getElementById('messages-box').innerHTML = '<div class="text-center text-xs text-slate-500 my-2">🎉 আপনি (<b>' + nickname + '</b>) এবং <b>' + partnerNickname + '</b> যুক্ত হয়েছেন!</div>';
     document.getElementById('ended-banner').classList.add('hidden');
     document.getElementById('chat-form').classList.remove('hidden');
-
-    showScreen('chat-screen');
-    await loadRoomHistory(roomId);
-    subscribeToRoomEvents(roomId);
-}
-
-async function toggleMyNameVisibility() {
-    var banner = document.getElementById('privacy-alert-banner');
-    if (banner.classList.contains('hidden')) {
-        var nameToShow = nickname !== 'Anonymous' ? nickname : prompt('আপনার যে নামটি প্রকাশ করতে চান তা লিখুন:');
-        if (!nameToShow || !nameToShow.trim()) return;
-        nickname = nameToShow.trim();
-        document.getElementById('user-badge').innerText = 'You: ' + nickname;
-        banner.classList.remove('hidden');
-        document.getElementById('name-toggle-btn').innerText = 'নাম গোপন করুন';
-
-        if (supabaseClient && currentRoomId) {
-            await supabaseClient.from('rooms').update({ show_name_1: true, display_name_1: nickname }).eq('id', currentRoomId);
-        }
-    } else {
-        hideMyNameNow();
-    }
-}
-
-async function hideMyNameNow() {
-    document.getElementById('privacy-alert-banner').classList.add('hidden');
-    document.getElementById('name-toggle-btn').innerText = 'নিজের নাম দেখান';
-    if (supabaseClient && currentRoomId) {
-        await supabaseClient.from('rooms').update({ show_name_1: false, display_name_1: null }).eq('id', currentRoomId);
-    }
+    showScreen('chat-screen'); subscribeToRoomEvents(roomId);
 }
 
 function subscribeToRoomEvents(roomId) {
-    if (!supabaseClient) return;
     if (messageSubscription) supabaseClient.removeChannel(messageSubscription);
     messageSubscription = supabaseClient.channel('chat-room-' + roomId)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages', filter: 'room_id=eq.' + roomId }, function(payload) {
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: 'room_id=eq.' + roomId }, payload => {
             document.getElementById('typing-indicator').classList.add('hidden');
-            if (payload.new) appendMessage(payload.new);
+            const m = payload.new;
+            const isAudio = m.message && m.message.startsWith('data:audio/');
+            const msgObj = isAudio ? { user_id: m.user_id, audio: m.message } : { user_id: m.user_id, message: m.message };
+            appendMessageUI(msgObj);
+            saveMessageToHistory(roomId, partnerNickname, msgObj, null);
         })
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms', filter: 'id=eq.' + roomId }, function(payload) {
-            if (payload.new.status === 'ended') handleChatEnded('বন্ধু চ্যাট থেকে বেরিয়ে গেছেন।');
-            if (payload.new.show_name_2 && payload.new.display_name_2) {
-                partnerNickname = payload.new.display_name_2;
-                document.getElementById('partner-label').innerText = '💬 ' + partnerNickname;
-            }
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms', filter: 'id=eq.' + roomId }, payload => {
+            if (payload.new.status === 'ended') handleChatEnded('বন্ধু চ্যাট থেকে বেরিয়ে গেছেন।', false);
         })
-        .on('broadcast', { event: 'typing' }, function(payload) {
-            if (currentUser && payload.payload.user_id !== currentUser.id) {
-                var typingEl = document.getElementById('typing-indicator');
-                typingEl.innerText = '💬 Friend typing...'; typingEl.classList.remove('hidden');
-                clearTimeout(typingTimeout); typingTimeout = setTimeout(function() { typingEl.classList.add('hidden'); }, 2000);
+        .on('broadcast', { event: 'typing' }, payload => {
+            if (payload.payload.user_id !== currentUser.id) {
+                const el = document.getElementById('typing-indicator');
+                el.innerText = partnerNickname + ' typing...'; el.classList.remove('hidden');
+                clearTimeout(typingTimeout); typingTimeout = setTimeout(() => el.classList.add('hidden'), 2000);
             }
         }).subscribe();
 }
 
 function handleTyping() {
-    if (!supabaseClient || !messageSubscription || !currentRoomId || isBotChat || !currentUser) return;
+    if (!messageSubscription || !currentRoomId || isBotChat) return;
     messageSubscription.send({ type: 'broadcast', event: 'typing', payload: { user_id: currentUser.id } });
 }
 
 function containsLink(text) {
-    var dPattern = new RegExp('(\\.com|\\.net|\\.org|\\.xyz|\\.io|\\.bd|\\.me|\\.in|\\.info|\\.biz|\\.top|\\.online|\\.site|\\.club|\\.live|www\\.|t\\.me|wa\\.me|fb\\.com|:\\/\\/)', 'i');
+    const dPattern = new RegExp('(\\.com|\\.net|\\.org|\\.xyz|\\.io|\\.bd|\\.me|\\.in|\\.info|\\.biz|\\.top|\\.online|\\.site|\\.club|\\.live|www\\.|t\\.me|wa\\.me|fb\\.com|:\\/\\/)', 'i');
     return dPattern.test(text) ? 'নিরাপত্তার স্বার্থে চ্যাটে কোনো লিংক পাঠানো নিষিদ্ধ!' : null;
+}
+
+async function toggleVoiceRecord() {
+    const btn = document.getElementById('voice-btn');
+    if (!isRecording) {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            audioChunks = [];
+            mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                const reader = new FileReader();
+                reader.onloadend = async () => {
+                    const base64Audio = reader.result;
+                    await sendVoicePayload(base64Audio);
+                };
+                reader.readAsDataURL(blob);
+                stream.getTracks().forEach(t => t.stop());
+            };
+            mediaRecorder.start();
+            isRecording = true;
+            btn.innerText = '⏹️';
+            btn.classList.add('bg-rose-500', 'text-white');
+        } catch (err) {
+            alert('মাইক্রোফোন অনুমতি দিন ভয়েস পাঠানোর জন্য।');
+        }
+    } else {
+        mediaRecorder.stop();
+        isRecording = false;
+        btn.innerText = '🎤';
+        btn.classList.remove('bg-rose-500', 'text-white');
+    }
+}
+
+async function sendVoicePayload(base64Audio) {
+    if (isBotChat) {
+        const msgObj = { user_id: currentUser.id, audio: base64Audio };
+        appendMessageUI(msgObj);
+        saveMessageToHistory(partnerIdGlobal, partnerNickname, msgObj, currentBot);
+        triggerBotReply('voice pathaisi');
+        return;
+    }
+    if (currentRoomId) {
+        await supabaseClient.from('chat_messages').insert({ room_id: currentRoomId, user_id: currentUser.id, message: base64Audio });
+    }
+}
+
+function triggerBotReply(userText) {
+    const el = document.getElementById('typing-indicator');
+    clearTimeout(botReplyTimer);
+    const reply = getSmartBotReply(userText, currentBot);
+    const typeDuration = calculateTypingDuration(reply);
+
+    setTimeout(() => {
+        if (!isBotChat) return;
+        el.innerText = partnerNickname + ' typing...';
+        el.classList.remove('hidden');
+
+        botReplyTimer = setTimeout(() => {
+            el.classList.add('hidden');
+            if (isBotChat) {
+                const botMsgObj = { user_id: 'bot', message: reply };
+                appendMessageUI(botMsgObj);
+                saveMessageToHistory(partnerIdGlobal, partnerNickname, botMsgObj, currentBot);
+            }
+        }, typeDuration);
+    }, 1000);
 }
 
 async function sendMessage(e) {
     e.preventDefault();
-    var input = document.getElementById('message-input');
-    var text = input.value.trim();
+    const input = document.getElementById('message-input');
+    const text = input.value.trim();
     if (!text || (!currentRoomId && !isBotChat)) return;
-    var blockWarning = containsLink(text);
+    const blockWarning = containsLink(text);
     if (blockWarning) { alert('🚫 ' + blockWarning); return; }
     input.value = '';
 
-    var senderId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
-
-    appendMessage({
-        id: 'temp_' + Date.now(),
-        user_id: senderId,
-        message_type: 'text',
-        message: text,
-        created_at: new Date().toISOString()
-    });
-
-    if (supabaseClient && currentRoomId) {
-        await supabaseClient.from('chat_messages').insert({
-            room_id: currentRoomId,
-            user_id: senderId,
-            message_type: 'text',
-            message: text
-        });
-        await supabaseClient.from('rooms').update({ updated_at: new Date().toISOString() }).eq('id', currentRoomId);
-        if (isBotChat) await loadRoomHistory(currentRoomId);
-    }
-
     if (isBotChat) {
-        var replyText = getSmartBotReply(text, currentBot);
-        var words = replyText.trim().split(/\s+/).length;
-        var bn = isBanglaText(replyText);
-        var secPerWord = bn ? (Math.random() * 0.5 + 1.0) : (Math.random() * 0.2 + 0.8);
-        var typeDelay = Math.round(words * secPerWord * 1000);
-
-        var typingEl = document.getElementById('typing-indicator');
-        clearTimeout(botReplyTimer);
-
-        botReplyTimer = setTimeout(function() {
-            if (!isBotChat) return;
-            typingEl.innerText = '💬 Friend typing...';
-            typingEl.classList.remove('hidden');
-
-            botReplyTimer = setTimeout(async function() {
-                typingEl.classList.add('hidden');
-                if (isBotChat) {
-                    if (supabaseClient && currentRoomId) {
-                        await supabaseClient.from('chat_messages').insert({
-                            room_id: currentRoomId,
-                            user_id: currentBot.id,
-                            message_type: 'text',
-                            message: replyText
-                        });
-                        await loadRoomHistory(currentRoomId);
-                    } else {
-                        appendMessage({
-                            id: 'bot_' + Date.now(),
-                            user_id: currentBot.id,
-                            message_type: 'text',
-                            message: replyText,
-                            created_at: new Date().toISOString()
-                        });
-                    }
-                }
-            }, typeDelay);
-        }, 1000);
+        const myMsgObj = { user_id: currentUser.id, message: text };
+        appendMessageUI(myMsgObj);
+        saveMessageToHistory(partnerIdGlobal, partnerNickname, myMsgObj, currentBot);
+        triggerBotReply(text);
+        return;
     }
+
+    const { error } = await supabaseClient.from('chat_messages').insert({ room_id: currentRoomId, user_id: currentUser.id, message: text });
+    if (error) alert('মেসেজ যায়নি: ' + error.message);
 }
 
-async function loadRoomHistory(roomId) {
-    if (!supabaseClient) return;
-    var res = await supabaseClient.from('chat_messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true });
-    var box = document.getElementById('messages-box');
-    box.innerHTML = '';
-    var msgs = res.data || [];
-    for (var i = 0; i < msgs.length; i++) {
-        appendMessage(msgs[i]);
-    }
-}
+function appendMessageUI(msg) {
+    const box = document.getElementById('messages-box');
+    const isMe = currentUser && msg.user_id === currentUser.id;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'flex flex-col ' + (isMe ? 'items-end' : 'items-start');
+    const nameTag = document.createElement('span');
+    nameTag.className = 'text-[10px] text-slate-400 mb-0.5 px-1 font-medium';
+    nameTag.innerText = isMe ? nickname : partnerNickname;
+    const bubble = document.createElement('div');
+    bubble.className = 'max-w-[75%] px-3.5 py-2 rounded-2xl text-sm ' + (isMe ? 'bg-pink-500 text-white rounded-br-none' : 'bg-white border border-slate-200 rounded-bl-none');
 
-function appendMessage(msg) {
-    var myId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
-    if (msg.deleted_by_users && msg.deleted_by_users.indexOf(myId) !== -1) return;
-
-    var box = document.getElementById('messages-box');
-    var oldEl = document.getElementById('msg-' + msg.id);
-    if (oldEl) oldEl.remove();
-
-    var isMe = (msg.user_id === myId) || (currentUser && msg.user_id === currentUser.id);
-    var timeStr = msg.created_at ? new Date(msg.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '';
-    var editedLabel = (msg.is_edited && !msg.deleted_for_everyone) ? ' (Edited)' : '';
-
-    var wrapper = document.createElement('div');
-    wrapper.id = 'msg-' + msg.id;
-    wrapper.className = 'flex flex-col ' + (isMe ? 'msg-sent' : 'msg-received');
-
-    var bubble = document.createElement('div');
-    bubble.style.cssText = isMe
-        ? 'background:#db2777; color:#fff; border-radius:16px 16px 2px 16px; padding:9px 14px; max-width:78%; font-size:14px; word-break:break-word;'
-        : 'background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; border-radius:16px 16px 16px 2px; padding:9px 14px; max-width:78%; font-size:14px; word-break:break-word;';
-
-    if (msg.deleted_for_everyone) {
-        var sp = document.createElement('span');
-        sp.style.cssText = 'font-style:italic; opacity:0.65;';
-        sp.innerText = '🚫 এই মেসেজটি মুছে ফেলা হয়েছে';
-        bubble.appendChild(sp);
-    } else if (msg.message_type === 'voice') {
-        var au = document.createElement('audio');
-        au.controls = true;
-        au.src = msg.message;
-        au.style.cssText = 'height:34px; max-width:200px;';
-        bubble.appendChild(au);
+    if (msg.audio) {
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = msg.audio;
+        audio.className = 'h-8 max-w-[200px]';
+        bubble.appendChild(audio);
     } else {
-        var dv = document.createElement('div');
-        dv.innerText = msg.message || '';
-        bubble.appendChild(dv);
+        bubble.innerText = msg.message || '';
     }
 
-    var meta = document.createElement('div');
-    meta.style.cssText = 'font-size:10px; opacity:0.75; margin-top:4px; text-align:right;';
-    meta.innerText = timeStr + editedLabel;
-    bubble.appendChild(meta);
-    wrapper.appendChild(bubble);
-
-    if (!msg.deleted_for_everyone && msg.id && String(msg.id).indexOf('temp_') !== 0) {
-        var btnStyle = 'background:none; border:none; text-decoration:underline; cursor:pointer; color:#64748b; font-size:10px;';
-        var actions = document.createElement('div');
-        actions.style.cssText = 'display:flex; gap:8px; margin-top:3px;';
-        if (isMe) {
-            if (msg.message_type === 'text') {
-                var b1 = document.createElement('button'); b1.style.cssText = btnStyle; b1.innerText = 'Edit';
-                b1.onclick = function() { editSmsMessage(msg.id, msg.message); };
-                actions.appendChild(b1);
-            }
-            var b2 = document.createElement('button'); b2.style.cssText = btnStyle; b2.innerText = 'Remove for Me';
-            b2.onclick = function() { removeSmsForMe(msg.id); };
-            actions.appendChild(b2);
-
-            var b3 = document.createElement('button'); b3.style.cssText = btnStyle + 'color:#dc2626;'; b3.innerText = 'Remove for Everyone';
-            b3.onclick = function() { removeSmsForEveryone(msg.id); };
-            actions.appendChild(b3);
-        } else {
-            var b4 = document.createElement('button'); b4.style.cssText = btnStyle; b4.innerText = 'Remove for Me';
-            b4.onclick = function() { removeSmsForMe(msg.id); };
-            actions.appendChild(b4);
-        }
-        wrapper.appendChild(actions);
-    }
-
-    box.appendChild(wrapper);
-    box.scrollTop = box.scrollHeight;
-}
-async function editSmsMessage(msgId, oldText) {
-    if (!supabaseClient) return;
-    var newText = prompt('মেসেজটি এডিট করুন:', oldText);
-    if (!newText || !newText.trim() || newText === oldText) return;
-    await supabaseClient.from('chat_messages').update({ message: newText.trim(), is_edited: true }).eq('id', msgId);
-    if (isBotChat) loadRoomHistory(currentRoomId);
-}
-
-async function removeSmsForMe(msgId) {
-    if (!supabaseClient) return;
-    var myId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
-    var res = await supabaseClient.from('chat_messages').select('deleted_by_users').eq('id', msgId).single();
-    var list = (res.data && res.data.deleted_by_users) ? res.data.deleted_by_users : [];
-    list.push(myId);
-    await supabaseClient.from('chat_messages').update({ deleted_by_users: list }).eq('id', msgId);
-    var target = document.getElementById('msg-' + msgId);
-    if (target) target.remove();
-}
-
-async function removeSmsForEveryone(msgId) {
-    if (!supabaseClient) return;
-    await supabaseClient.from('chat_messages').update({ message: '🚫 এই মেসেজটি মুছে ফেলা হয়েছে', deleted_for_everyone: true }).eq('id', msgId);
-    if (isBotChat) loadRoomHistory(currentRoomId);
-}
-
-async function startVoiceRecording() {
-    try {
-        var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorder = new MediaRecorder(stream);
-        audioChunks = [];
-        document.getElementById('voice-rec-btn').style.background = '#dc2626';
-        document.getElementById('voice-rec-btn').style.color = '#fff';
-
-        mediaRecorder.ondataavailable = function(e) { audioChunks.push(e.data); };
-        mediaRecorder.onstop = async function() {
-            document.getElementById('voice-rec-btn').style.background = '#f1f5f9';
-            document.getElementById('voice-rec-btn').style.color = '#000';
-            if (!supabaseClient) return;
-            var blob = new Blob(audioChunks, { type: 'audio/webm' });
-            var fileName = 'voice_' + Date.now() + '.webm';
-
-            var up = await supabaseClient.storage.from('voice-notes').upload(fileName, blob);
-            if (!up.error) {
-                var urlData = supabaseClient.storage.from('voice-notes').getPublicUrl(fileName);
-                var senderId = isOpenChatSession ? openChatGuestId : (currentUser ? currentUser.id : openChatGuestId);
-                await supabaseClient.from('chat_messages').insert({
-                    room_id: currentRoomId,
-                    user_id: senderId,
-                    message_type: 'voice',
-                    message: urlData.data.publicUrl
-                });
-                if (isBotChat) {
-                    await loadRoomHistory(currentRoomId);
-                    var replyText = getSmartBotReply('voice', currentBot);
-                    setTimeout(async function() {
-                        await supabaseClient.from('chat_messages').insert({ room_id: currentRoomId, user_id: currentBot.id, message_type: 'text', message: replyText });
-                        await loadRoomHistory(currentRoomId);
-                    }, 3500);
-                }
-            }
-        };
-        mediaRecorder.start();
-    } catch (err) {
-        alert('ভয়েস পাঠাতে ব্রাউজারে মাইক্রোফোন পারমিশন দিন।');
-    }
-}
-
-function stopVoiceRecording() {
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-}
-
-async function openMessengerDashboard() {
-    showScreen('messenger-screen');
-    if (!supabaseClient || !currentUser) return;
-    var res = await supabaseClient.from('rooms').select('*').eq('is_open_chat', false).or('user1_id.eq.' + currentUser.id + ',user2_id.eq.' + currentUser.id).order('updated_at', { ascending: false });
-    var listEl = document.getElementById('messenger-chat-list');
-    listEl.innerHTML = '';
-
-    var rooms = res.data || [];
-    rooms.forEach(function(r) {
-        var botObj = BOT_PROFILES.find(function(b) { return b.id === r.bot_id; });
-        var title = r.show_name_2 && r.display_name_2 ? r.display_name_2 : (botObj ? 'Anonymous (' + botObj.name + ')' : 'Anonymous Friend');
-        var item = document.createElement('div');
-        item.style.cssText = 'padding:12px; border-bottom:1px solid #e2e8f0; cursor:pointer; display:flex; justify-content:space-between; align-items:center; background:#fff; border-radius:8px;';
-        
-        var leftDiv = document.createElement('div');
-        var st = document.createElement('strong'); st.style.cssText = 'font-size:14px; display:block;'; st.innerText = '👤 ' + title;
-        var sp = document.createElement('span'); sp.style.cssText = 'font-size:11px; color:#64748b;'; sp.innerText = 'পুরনো মেসেজ ও ভয়েস দেখতে ক্লিক করুন';
-        leftDiv.appendChild(st); leftDiv.appendChild(sp);
-
-        var rightSpan = document.createElement('span');
-        rightSpan.style.cssText = 'color:#db2777; font-size:12px; font-weight:700;';
-        rightSpan.innerText = 'Open →';
-
-        item.appendChild(leftDiv); item.appendChild(rightSpan);
-        item.onclick = async function() {
-            currentRoomId = r.id;
-            isOpenChatSession = false;
-            if (botObj) { isBotChat = true; currentBot = botObj; }
-            else { isBotChat = false; subscribeToRoomEvents(r.id); }
-            document.getElementById('partner-label').innerText = '💬 Anonymous';
-            document.getElementById('ended-banner').classList.add('hidden');
-            document.getElementById('chat-form').classList.remove('hidden');
-            showScreen('chat-screen');
-            await loadRoomHistory(r.id);
-        };
-        listEl.appendChild(item);
-    });
-}
-
-function goBackFromChat() {
-    if (currentUser && currentUser.email) openMessengerDashboard();
-    else showScreen('home-screen');
-}
-
-async function blockUser() {
-    if (!currentRoomId) return;
-    if (isBotChat) {
-        if (supabaseClient) await supabaseClient.from('rooms').update({ status: 'blocked' }).eq('id', currentRoomId);
-        isBotChat = false;
-        handleChatEnded('ব্লক করা হয়েছে।');
-        return;
-    }
-    var oldRoom = currentRoomId;
-    if (supabaseClient) await supabaseClient.rpc('block_and_report_partner', { target_room_id: oldRoom, report_reason: null });
-    handleChatEnded('ব্লক করা হয়েছে।');
-}
-
-async function openBlockedModal() {
-    document.getElementById('blocked-modal').classList.remove('hidden');
-    var container = document.getElementById('blocked-items-list');
-    container.innerText = 'লোড হচ্ছে...';
-    if (!supabaseClient || !currentUser) return;
-    var res = await supabaseClient.from('rooms').select('*').eq('status', 'blocked').eq('user1_id', currentUser.id);
-    container.innerHTML = '';
-    var blockedRooms = res.data || [];
-    if (blockedRooms.length === 0) {
-        container.innerText = 'কেউ ব্লক লিস্টে নেই।';
-        return;
-    }
-    blockedRooms.forEach(function(r) {
-        var botObj = BOT_PROFILES.find(function(b) { return b.id === r.bot_id; });
-        var name = botObj ? botObj.name : 'User';
-        var row = document.createElement('div');
-        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:8px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:6px;';
-        var sp = document.createElement('span'); sp.innerText = name;
-        var btn = document.createElement('button');
-        btn.style.cssText = 'background:#16a34a; color:#fff; border:none; padding:4px 10px; border-radius:5px; font-size:11px; cursor:pointer;';
-        btn.innerText = 'Unblock';
-        btn.onclick = async function() {
-            await supabaseClient.from('rooms').update({ status: 'active' }).eq('id', r.id);
-            openBlockedModal();
-        };
-        row.appendChild(sp); row.appendChild(btn);
-        container.appendChild(row);
-    });
-}
-
-async function reportUser() {
-    if (isBotChat) { isBotChat = false; handleChatEnded('রিপোর্ট ও ব্লক সম্পন্ন হয়েছে।'); return; }
-    if (!currentRoomId) return;
-    var reason = prompt('রিপোর্ট করার কারণ লিখুন:');
-    if (!reason || !reason.trim()) return;
-    var oldRoom = currentRoomId;
-    if (supabaseClient) await supabaseClient.rpc('block_and_report_partner', { target_room_id: oldRoom, report_reason: reason.trim() });
-    handleChatEnded('রিপোর্ট ও ব্লক সম্পন্ন হয়েছে।');
+    wrapper.appendChild(nameTag); wrapper.appendChild(bubble); box.appendChild(wrapper); box.scrollTop = box.scrollHeight;
 }
 
 async function nextStranger() {
     clearTimeout(botReplyTimer);
-    if (isBotChat) { isBotChat = false; currentRoomId = null; startOpenChat(isOpenChatSession); return; }
+    if (isBotChat) { isBotChat = false; startOpenChat(); return; }
     if (!currentRoomId) return;
-    var oldRoom = currentRoomId; currentRoomId = null;
-    if (supabaseClient && isOpenChatSession) await supabaseClient.rpc('end_chat', { target_room_id: oldRoom });
-    startOpenChat(isOpenChatSession);
+    const oldRoom = currentRoomId; currentRoomId = null;
+    await supabaseClient.rpc('end_chat', { target_room_id: oldRoom });
+    startOpenChat();
 }
 
-function handleChatEnded(reasonText) {
+function handleChatEnded(reasonText, showUnblock) {
     currentRoomId = null; isBotChat = false;
     document.getElementById('typing-indicator').classList.add('hidden');
     document.getElementById('ended-reason').innerText = reasonText || 'চ্যাটটি শেষ হয়ে গেছে।';
     document.getElementById('chat-form').classList.add('hidden');
     document.getElementById('ended-banner').classList.remove('hidden');
-}
-
-function toggleRulesModal(show) {
-    var modal = document.getElementById('rules-modal');
-    if (show) modal.classList.remove('hidden');
-    else modal.classList.add('hidden');
-}
-
-window.addEventListener('beforeunload', function() {
-    if (supabaseClient && currentRoomId && isOpenChatSession && !isBotChat) supabaseClient.rpc('end_chat', { target_room_id: currentRoomId });
-    if (supabaseClient && currentUser) supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
-});
-
-(async function initSupabase() {
-    if (!window.supabase) return;
-    var host = ['obqfrrupxadhsuifvock', 'supabase', 'co'].join('.');
-    var key = 'sb_publishable_DXbbWyhjSC3ton65cUsEHg_kOiFpA9z';
-    supabaseClient = window.supabase.createClient('https://' + host, key);
-
