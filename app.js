@@ -1174,3 +1174,127 @@ renderSavedChats();
         btnContainer.appendChild(resumeBtn);
     }
 })();
+// মেসেঞ্জারের মতো Delete for Everyone এবং Delete for You সিস্টেম
+(function setupMessageDeleteOptions() {
+    const delModal = document.createElement('div');
+    delModal.id = 'msg-delete-modal';
+    delModal.className = 'hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50';
+    delModal.innerHTML = '<div class="bg-white rounded-2xl max-w-xs w-full p-5 text-center space-y-3 shadow-2xl">' +
+        '<h3 class="font-bold text-sm text-slate-800">মেসেজটি কীভাবে ডিলিট করতে চান?</h3>' +
+        '<div class="flex flex-col gap-2 pt-1">' +
+        '<button id="btn-del-everyone" class="w-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold py-2.5 rounded-xl cursor-pointer">🗑️ Delete for Everyone</button>' +
+        '<button id="btn-del-for-you" class="w-full bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold py-2.5 rounded-xl cursor-pointer">👤 Delete for You</button>' +
+        '<button id="btn-del-cancel" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold py-2 rounded-xl cursor-pointer">Cancel</button>' +
+        '</div></div>';
+    document.body.appendChild(delModal);
+
+    let targetWrapper = null;
+    let targetBubble = null;
+    let targetMsgText = '';
+    let targetIsMe = false;
+
+    document.getElementById('btn-del-cancel').onclick = () => delModal.classList.add('hidden');
+
+    // ১. Delete for Everyone
+    document.getElementById('btn-del-everyone').onclick = function() {
+        delModal.classList.add('hidden');
+        if (!targetBubble) return;
+
+        targetBubble.innerHTML = '<span class="italic text-xs opacity-75">🚫 এই মেসেজটি ডিলিট করা হয়েছে</span>';
+        const delBtn = targetWrapper.querySelector('.msg-del-trigger');
+        if (delBtn) delBtn.remove();
+
+        if (partnerIdGlobal) {
+            const chats = getStoredChats();
+            if (chats[partnerIdGlobal]) {
+                const idx = chats[partnerIdGlobal].messages.findIndex(m => m.message === targetMsgText || (m.audio && targetMsgText === '__AUDIO__'));
+                if (idx !== -1) {
+                    chats[partnerIdGlobal].messages[idx] = { user_id: targetIsMe ? currentUser.id : 'bot', message: '🚫 এই মেসেজটি ডিলিট করা হয়েছে' };
+                    localStorage.setItem('tf_saved_chats', JSON.stringify(chats));
+                }
+            }
+        }
+
+        if (messageSubscription && currentRoomId) {
+            messageSubscription.send({
+                type: 'broadcast',
+                event: 'delete_msg',
+                payload: { message: targetMsgText }
+            });
+        }
+    };
+
+    // ২. Delete for You
+    document.getElementById('btn-del-for-you').onclick = function() {
+        delModal.classList.add('hidden');
+        if (!targetWrapper) return;
+
+        targetWrapper.remove();
+        if (partnerIdGlobal) {
+            const chats = getStoredChats();
+            if (chats[partnerIdGlobal]) {
+                const idx = chats[partnerIdGlobal].messages.findIndex(m => m.message === targetMsgText || (m.audio && targetMsgText === '__AUDIO__'));
+                if (idx !== -1) {
+                    chats[partnerIdGlobal].messages.splice(idx, 1);
+                    localStorage.setItem('tf_saved_chats', JSON.stringify(chats));
+                }
+            }
+        }
+    };
+
+    // প্রতিটি মেসেজের পাশে ডিলিট বাটন যুক্ত করা
+    const origAppendUI = appendMessageUI;
+    appendMessageUI = function(msg) {
+        origAppendUI(msg);
+        const box = document.getElementById('messages-box');
+        const lastWrapper = box.lastElementChild;
+        if (!lastWrapper || !lastWrapper.classList.contains('flex-col')) return;
+
+        const isMe = currentUser && msg.user_id === currentUser.id;
+        const bubble = lastWrapper.querySelector('div');
+        const msgVal = msg.audio ? '__AUDIO__' : (msg.message || '');
+
+        if (msgVal === '🚫 এই মেসেজটি ডিলিট করা হয়েছে') return;
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-1.5 max-w-[85%] ' + (isMe ? 'flex-row-reverse' : 'flex-row');
+        bubble.classList.remove('max-w-[75%]');
+
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = 'msg-del-trigger text-[11px] text-slate-400 hover:text-rose-500 px-1 cursor-pointer';
+        optBtn.title = 'Delete Message';
+        optBtn.innerText = '⋮';
+        optBtn.onclick = function() {
+            targetWrapper = lastWrapper;
+            targetBubble = bubble;
+            targetMsgText = msgVal;
+            targetIsMe = isMe;
+            const everyoneBtn = document.getElementById('btn-del-everyone');
+            if (isMe) everyoneBtn.classList.remove('hidden');
+            else everyoneBtn.classList.add('hidden');
+            delModal.classList.remove('hidden');
+        };
+
+        lastWrapper.replaceChild(row, bubble);
+        row.appendChild(bubble);
+        row.appendChild(optBtn);
+    };
+
+    // অপর পাশের ইউজার Delete for Everyone করলে লাইভ আপডেট করা
+    const origSub = subscribeToRoomEvents;
+    subscribeToRoomEvents = function(roomId) {
+        origSub(roomId);
+        if (messageSubscription) {
+            messageSubscription.on('broadcast', { event: 'delete_msg' }, payload => {
+                const delText = payload.payload.message;
+                const bubbles = document.querySelectorAll('#messages-box .rounded-2xl');
+                bubbles.forEach(b => {
+                    if (b.innerText === delText) {
+                        b.innerHTML = '<span class="italic text-xs opacity-75">🚫 এই মেসেজটি ডিলিট করা হয়েছে</span>';
+                    }
+                });
+            });
+        }
+    };
+})();
