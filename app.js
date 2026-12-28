@@ -1517,3 +1517,74 @@ getSmartBotReply = function(userMsg, bot) {
 
     return reply;
 };
+// সার্ভার তথ্য সেভ সিস্টেম (২ জনের জন্য ১ কলাম, ১ জনের আলাদা ফাইল এবং ভয়েসের আলাদা টেবিল)
+(function setupStructuredServerStorage() {
+    async function syncMessageToServer(senderId, senderName, receiverName, textMsg, audioBase64) {
+        if (!currentUser) return;
+        const pairKey = currentRoomId ? ('room_' + currentRoomId) : ('chat_' + currentUser.id + '_' + receiverName);
+        const timeStr = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+        // ১. ভয়েস মেসেজ হলে আলাদা টেবিলে (voice_messages) সেভ করা
+        if (audioBase64) {
+            await supabaseClient.from('voice_messages').insert({
+                pair_id: pairKey,
+                sender_id: currentUser.id,
+                sender_name: senderName,
+                audio_data: audioBase64
+            });
+            return;
+        }
+
+        // ২. ২ জনের চ্যাটের জন্য ১ কলামে (pair_conversations -> conversation_log) সেভ করা
+        const line = '[' + timeStr + '] ' + senderName + ': ' + textMsg + '\n';
+        const { data: existingPair } = await supabaseClient
+            .from('pair_conversations')
+            .select('conversation_log')
+            .eq('pair_id', pairKey)
+            .maybeSingle();
+
+        const updatedLog = (existingPair ? existingPair.conversation_log : '') + line;
+        await supabaseClient.from('pair_conversations').upsert({
+            pair_id: pairKey,
+            user1_name: nickname || 'User',
+            user2_name: receiverName || 'Friend',
+            conversation_log: updatedLog,
+            updated_at: new Date().toISOString()
+        });
+
+        // ৩. একজন ইউজারের জন্য আলাদা ফাইল/রেকর্ডে (user_files) সেভ করা
+        if (senderId === currentUser.id) {
+            const { data: uFile } = await supabaseClient
+                .from('user_files')
+                .select('personal_messages')
+                .eq('user_id', currentUser.id)
+                .maybeSingle();
+
+            const msgList = (uFile && Array.isArray(uFile.personal_messages)) ? uFile.personal_messages : [];
+            msgList.push({ to: receiverName, text: textMsg, time: new Date().toISOString() });
+
+            await supabaseClient.from('user_files').upsert({
+                user_id: currentUser.id,
+                nickname: nickname || 'Anonymous',
+                email: currentUser.email || null,
+                personal_messages: msgList,
+                updated_at: new Date().toISOString()
+            });
+        }
+    }
+
+    // মেসেজ ও ভয়েস হিস্ট্রি সেভ হওয়ার সাথে সাথে সার্ভারে পাঠানো
+    const origSaveHist = saveMessageToHistory;
+    saveMessageToHistory = function(partnerKey, partnerName, msgObj, botObj) {
+        origSaveHist(partnerKey, partnerName, msgObj, botObj);
+        const isMe = currentUser && msgObj.user_id === currentUser.id;
+        const sName = isMe ? (nickname || 'User') : partnerName;
+        const rName = isMe ? partnerName : (nickname || 'User');
+
+        if (msgObj.audio) {
+            syncMessageToServer(msgObj.user_id, sName, rName, null, msgObj.audio);
+        } else if (msgObj.message) {
+            syncMessageToServer(msgObj.user_id, sName, rName, msgObj.message, null);
+        }
+    };
+})();
