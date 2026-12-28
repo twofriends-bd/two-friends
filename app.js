@@ -605,3 +605,130 @@ initAuth();(function setupHideNameOption() {
     };
 })();
 
+// ১. নাম হাইড রাখা (Anonymous) ও বটের নামও হাইড রাখা
+(function setupHideNameFeature() {
+    const nickInput = document.getElementById('open-nickname');
+    const startBtn = document.querySelector('#home-screen button[onclick="startOpenChat()"]');
+    if (!nickInput || !startBtn) return;
+
+    setTimeout(() => { nickInput.value = ''; nickname = ''; }, 500);
+
+    const label = document.createElement('label');
+    label.className = 'flex items-center justify-center gap-2 text-xs text-slate-600 cursor-pointer select-none py-1';
+    label.innerHTML = '<input id="hide-name-toggle" type="checkbox" class="w-4 h-4 accent-pink-500 rounded"><span>নাম হাইড রাখুন (Anonymous) 🕵️</span>';
+    nickInput.parentNode.insertBefore(label, nickInput.nextSibling);
+
+    const toggle = document.getElementById('hide-name-toggle');
+    toggle.addEventListener('change', function() {
+        if (toggle.checked) {
+            nickInput.value = '';
+            nickInput.disabled = true;
+            nickInput.placeholder = 'আপনার নাম হাইড করা আছে 🕵️';
+        } else {
+            nickInput.disabled = false;
+            nickInput.placeholder = 'নিকনেম দিন (না দিলেও সমস্যা নেই)';
+        }
+    });
+
+    startBtn.removeAttribute('onclick');
+    startBtn.addEventListener('click', async function() {
+        const val = nickInput.value.trim();
+        if (toggle.checked || !val) {
+            nickname = 'Anonymous';
+            nickInput.value = '';
+        } else {
+            nickname = val;
+        }
+        await startOpenChat();
+    });
+})();
+
+// ২. নাম দেখার রিকোয়েস্ট (Ask Name / Reveal Name)
+let nameRevealed = false;
+(function setupNameRevealButton() {
+    const blockBtn = document.querySelector('#chat-screen button[onclick="blockCurrentPartner()"]');
+    if (!blockBtn) return;
+
+    const askBtn = document.createElement('button');
+    askBtn.type = 'button';
+    askBtn.id = 'ask-name-btn';
+    askBtn.className = 'px-2.5 py-1 bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200 rounded-lg font-semibold';
+    askBtn.innerText = '👁️ Ask Name';
+    blockBtn.parentNode.insertBefore(askBtn, blockBtn);
+
+    askBtn.onclick = function() {
+        if (nameRevealed) { alert('নাম আগেই প্রকাশ করা হয়েছে!'); return; }
+        askBtn.disabled = true;
+        askBtn.innerText = '⏳ Sent...';
+
+        if (isBotChat && currentBot) {
+            appendMessageUI({ user_id: currentUser.id, message: '👁️ আমি আপনার আসল নাম দেখতে চাই (Name Reveal Request)।' });
+            const el = document.getElementById('typing-indicator');
+            el.innerText = 'Anonymous typing...';
+            el.classList.remove('hidden');
+
+            setTimeout(() => {
+                el.classList.add('hidden');
+                nameRevealed = true;
+                partnerNickname = currentBot.name.trim();
+                document.getElementById('partner-label').innerText = '💬 ' + nickname + ' ↔ ' + partnerNickname;
+                askBtn.innerText = '✅ ' + partnerNickname;
+                appendMessageUI({ user_id: 'bot', message: '✅ রিকোয়েস্ট এক্সেপ্ট করা হয়েছে! আমার নাম ' + partnerNickname + '।' });
+            }, 3000);
+        } else if (messageSubscription && currentRoomId) {
+            messageSubscription.send({ type: 'broadcast', event: 'name_request', payload: { user_id: currentUser.id, name: nickname } });
+            appendMessageUI({ user_id: currentUser.id, message: '👁️ আপনি নাম দেখার রিকোয়েস্ট পাঠিয়েছেন।' });
+        }
+    };
+})();
+
+// বট চ্যাট শুরু হলে বটের নাম Anonymous রাখা ও বাটন রিসেট করা
+const origStartBotSession = startBotSession;
+startBotSession = function() {
+    nameRevealed = false;
+    const btn = document.getElementById('ask-name-btn');
+    if (btn) { btn.disabled = false; btn.innerText = '👁️ Ask Name'; }
+    origStartBotSession();
+    partnerNickname = 'Anonymous';
+    document.getElementById('partner-label').innerText = '💬 ' + nickname + ' ↔ Anonymous';
+    document.getElementById('messages-box').innerHTML = '<div class="text-center text-xs text-slate-500 my-2">🎉 আপনি (<b>' + nickname + '</b>) এবং <b>Anonymous</b> যুক্ত হয়েছেন!</div>';
+};
+
+// ৩. চ্যাট শেষে Save অথবা Delete & Next অপশন পপ-আপ
+(function setupSaveOrDeletePrompt() {
+    const modal = document.createElement('div');
+    modal.id = 'save-delete-modal';
+    modal.className = 'hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50';
+    modal.innerHTML = `
+        <div class="bg-white rounded-2xl max-w-xs w-full p-5 text-center space-y-4 shadow-2xl">
+            <div class="text-3xl">💬</div>
+            <h3 class="font-bold text-base text-slate-800">চ্যাটটি কি সেভ রাখতে চান?</h3>
+            <p class="text-xs text-slate-500">Save করলে আগের চ্যাট লিস্টে জমা থাকবে, আর Delete করলে মুছে গিয়ে নতুন চ্যাটে চলে যাবে।</p>
+            <div class="flex gap-2">
+                <button id="btn-keep-chat" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold py-2.5 rounded-xl">💾 Save & Next</button>
+                <button id="btn-del-chat" class="flex-1 bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold py-2.5 rounded-xl">🗑️ Delete & Next</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    const origNext = nextStranger;
+    nextStranger = function() {
+        modal.classList.remove('hidden');
+    };
+
+    document.getElementById('btn-keep-chat').onclick = async function() {
+        modal.classList.add('hidden');
+        await origNext();
+    };
+
+    document.getElementById('btn-del-chat').onclick = async function() {
+        modal.classList.add('hidden');
+        if (partnerIdGlobal) {
+            const chats = getStoredChats();
+            delete chats[partnerIdGlobal];
+            localStorage.setItem('tf_saved_chats', JSON.stringify(chats));
+        }
+        await origNext();
+    };
+})();
