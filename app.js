@@ -951,3 +951,36 @@ renderSavedChats();
         }
     });
 })();
+// পেজ রিফ্রেশ করলে ইউজার যে স্ক্রিনে বা চ্যাটে ছিল ঠিক সেখানেই ধরে রাখা
+(function preserveCurrentScreenOnRefresh() {
+    const origShowScreen = showScreen;
+    showScreen = function(screenId) {
+        origShowScreen(screenId);
+        if (screenId !== 'waiting-screen') {
+            sessionStorage.setItem('tf_last_screen', screenId);
+        }
+        if (screenId === 'chat-screen' && partnerIdGlobal) {
+            sessionStorage.setItem('tf_active_partner', partnerIdGlobal);
+        } else if (screenId === 'home-screen') {
+            sessionStorage.removeItem('tf_active_partner');
+        }
+    };
+
+    window.addEventListener('load', function() {
+        setTimeout(() => {
+            const lastScreen = sessionStorage.getItem('tf_last_screen');
+            const activePartner = sessionStorage.getItem('tf_active_partner');
+
+            if (lastScreen === 'chat-screen' && activePartner) {
+                const chats = getStoredChats();
+                if (chats[activePartner]) {
+                    openSavedChat(activePartner);
+                } else {
+                    startOpenChat();
+                }
+            } else if (lastScreen === 'login-screen') {
+                origShowScreen('login-screen');
+            }
+        }, 400);
+    });
+})();
