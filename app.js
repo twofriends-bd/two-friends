@@ -1470,3 +1470,50 @@ getSmartBotReply = function(userMsg, bot) {
     confusedCount = 0;
     return baseSmartReply(userMsg, bot);
 };
+// ইউজারের স্টাইল (Ami / আমি / I'm) বুঝে প্রাকৃতিক উত্তর, মাঝে মধ্যে ফুল ইংরেজি এবং বাংলায় বলার মজার রিকোয়েস্ট
+let forceBanglaMode = false;
+
+const prevReplyBeforeStyle = getSmartBotReply;
+getSmartBotReply = function(userMsg, bot) {
+    const t = userMsg.trim().toLowerCase();
+
+    // ১. ইউজার বাংলায় বলতে বললে বা ইংরেজি ছাড়তে বললে বন্ধুসুলভ মজার রিপ্লাই
+    if (/(bangla|বাংলা)/i.test(t) && /(bolo|bol|lekho|likho|kotha|bolba|বলো|বল|লেখো|কথা|কইতে)/i.test(t)) {
+        forceBanglaMode = true;
+        return 'আরে বলছি সমস্যা নেই! আচ্ছা ঠিক আছে, এখন বাংলাতেই বলছি। কী খবর বলো?';
+    }
+    if (/(english|ইংরেজি)/i.test(t) && /(marai|marao|bad|chudai|maris|মারাই|বাদ|ছাড়ো|না)/i.test(t)) {
+        forceBanglaMode = true;
+        return 'আরে বলছি সমস্যা নেই! আচ্ছা ঠিক আছে, আর ইংরেজি মারাবো না, বাংলাতেই বলছি।';
+    }
+
+    // ২. ইউজার ইংরেজিতে (I'm / Hi / Hello / How) লিখলে ফুল ইংরেজি স্টাইল
+    const isPureEnglish = /^(hi|hello|hey|i'm|im|i am|how|what|where|who|fine|good|ok|okay|yes|no)\b/i.test(t) && !/(ami|tumi|kemon|ki|basa|valo)/i.test(t);
+
+    if (isPureEnglish && !forceBanglaMode) {
+        if (/^(hi|hello|hey)/i.test(t)) return "Hey! I'm doing great, what's up with you?";
+        if (/(how are you|how r u|whats up)/i.test(t)) return "I'm good! Just chilling right now. What are you doing?";
+        if (/(where|from|live)/i.test(t)) return "I'm from " + (bot.div || 'Bangladesh') + ". Where are you from?";
+        if (/(name|who)/i.test(t)) return "I'm " + bot.name + ", nice to meet you! What's your name?";
+    }
+
+    // ৩. মূল উত্তর আনা
+    let reply = prevReplyBeforeStyle(userMsg, bot);
+
+    // ৪. forceBanglaMode চালু থাকলে বা বাংলা অক্ষরে লিখলে বাংলায় রাখা
+    if (forceBanglaMode || isBanglaScript(userMsg)) {
+        return reply;
+    }
+
+    // ৫. বাংলিশে (Ami / Tumi) কথা বলার সময় মাঝে মধ্যে (২০% সময়) হুট করে ফুল ইংরেজি মেরে দেওয়া
+    if (Math.random() < 0.20) {
+        const randomEnLines = [
+            "By the way, I'm feeling pretty bored today, what about you?",
+            "Honestly, I'm just relaxing right now. Tell me something interesting!",
+            "That's cool! I'm really enjoying talking to you."
+        ];
+        return randomEnLines[Math.floor(Math.random() * randomEnLines.length)];
+    }
+
+    return reply;
+};
