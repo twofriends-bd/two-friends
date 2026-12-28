@@ -854,3 +854,34 @@ startBotSession = function() {
         };
     }
 })();
+// হোম স্ক্রিনের পুরনো সেভ চ্যাট লিস্টে প্রতিটি চ্যাটের পাশে Delete বাটন যুক্ত করা
+function deleteSavedChatById(e, partnerKey) {
+    e.stopPropagation();
+    const chats = getStoredChats();
+    delete chats[partnerKey];
+    localStorage.setItem('tf_saved_chats', JSON.stringify(chats));
+    renderSavedChats();
+}
+
+renderSavedChats = function() {
+    const box = document.getElementById('saved-chats-list');
+    const chats = getStoredChats();
+    const keys = Object.keys(chats);
+    if (keys.length === 0) {
+        box.innerHTML = '<p class="text-slate-400 text-center py-2">কোনো পুরনো চ্যাট নেই</p>';
+        return;
+    }
+    box.innerHTML = keys.reverse().map(k => {
+        const c = chats[k];
+        const lastMsg = c.messages[c.messages.length - 1];
+        const preview = lastMsg ? (lastMsg.audio ? '🎤 Voice message' : lastMsg.message) : '';
+        return '<div onclick="openSavedChat(\'' + k + '\')" class="p-2 bg-white rounded-lg border border-slate-200 hover:bg-pink-50 cursor-pointer flex justify-between items-center gap-2">' +
+            '<div class="overflow-hidden"><p class="font-bold text-slate-700 truncate">' + c.name + '</p><p class="text-[11px] text-slate-400 truncate max-w-[140px]">' + preview + '</p></div>' +
+            '<div class="flex items-center gap-1.5 shrink-0">' +
+            '<span class="text-pink-500 font-bold text-[11px]">Chat</span>' +
+            '<button type="button" onclick="deleteSavedChatById(event, \'' + k + '\')" title="Delete Chat" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-md font-bold text-[11px]">🗑️</button>' +
+            '</div></div>';
+    }).join('');
+};
+
+renderSavedChats();
