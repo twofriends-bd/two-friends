@@ -1421,3 +1421,52 @@ getSmartBotReply = function(userMsg, bot) {
 
     return prevGetSmartReply(norm, bot);
 };
+// উল্টাপাল্টা মেসেজ ও নোংরা ভাষা সামলানোর স্মার্ট ফিল্টার
+let confusedCount = 0;
+
+function isGibberishOrWeird(text) {
+    const clean = text.trim();
+    if (clean.length <= 1) return true;
+    // শুধু সংখ্যা বা এলোমেলো চিহ্ন দিলে
+    if (/^[0-9\W_]+$/.test(clean)) return true;
+    // একই অক্ষর বারবার লিখলে (যেমন: asdfgh, kkkkk, xxxxx)
+    if (/(.)\1{3,}/i.test(clean)) return true;
+    // ইংরেজি অক্ষরে কোনো স্বরবর্ণ (a,e,i,o,u) ছাড়া ৫+ অক্ষরের এলোমেলো শব্দ লিখলে
+    if (/^[a-zA-Z]{5,}$/.test(clean) && !/[aeiouy]/i.test(clean)) return true;
+    return false;
+}
+
+function hasBadLanguage(text) {
+    const badWords = /(khanki|magi|chod|chud|bal|sal|kuttar|harami|bokachoda|madarchod|banchod|randi|sex|nude|xxx|porn|খানকি|মাগি|চোদ|চুদ|বাল|হারামি|মাদারচোদ|বাইনচোদ|রেন্ডি|নগ্ন|সেক্স)/i;
+    return badWords.test(text);
+}
+
+const baseSmartReply = getSmartBotReply;
+getSmartBotReply = function(userMsg, bot) {
+    const bn = isBanglaScript(userMsg);
+    // মেয়ে বট হলে ইউজারকে ভাই/ভাইয়া বলবে, ছেলে বট হলে আপু বলবে
+    const callTitle = (bot && bot.gender === 'girl') ? (bn ? 'ভাইয়া' : 'vaiya') : (bn ? 'আপু' : 'apu');
+
+    // ১. নোংরা বা খারাপ ভাষা বললে কড়া জবাব
+    if (hasBadLanguage(userMsg)) {
+        return bn
+            ? 'ছি! এটা কোন কথা হলো? এগুলো বলো না।'
+            : 'Chi! Eta kon kotha holo? Egulo bolo na.';
+    }
+
+    // ২. উল্টাপাল্টা বা অর্থহীন মেসেজ দিলে সতর্ক করা
+    if (isGibberishOrWeird(userMsg)) {
+        confusedCount++;
+        if (confusedCount >= 2) {
+            return bn
+                ? ('আমি বুঝতে পারছি না ' + callTitle + ', বুঝে বলো নাহলে কিন্তু চলে যাবো!')
+                : ('Ami bujhte parchi na ' + callTitle + ', bujhe bolo nahole kintu chole jabo!');
+        }
+        return bn
+            ? ('আমি বুঝতে পারছি না কী বলো এগুলো, তোমার ভাষা আমি বুঝি না। আমাকে ভালো মতো বলো ' + callTitle + ', অন্যভাবে লেখার চেষ্টা করো, আমি তোমার ভাষাটি বুঝতে পারছি না।')
+            : ('Ami bujhte parchi na ki bolo egulo, tomar vasha ami bujhi na. Amake valo moto bolo ' + callTitle + ', onno vabe lekhar chesta koro.');
+    }
+
+    confusedCount = 0;
+    return baseSmartReply(userMsg, bot);
+};
