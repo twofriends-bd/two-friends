@@ -1298,3 +1298,76 @@ renderSavedChats();
         }
     };
 })();
+// মেসেঞ্জারের মতো Today / তারিখ হেডার এবং প্রতিটি মেসেজের নিচে Time দেখানো
+(function setupMessengerDateAndTime() {
+    let lastShownDateLabel = '';
+
+    function getFormattedDateLabel(ts) {
+        const d = ts ? new Date(ts) : new Date();
+        const now = new Date();
+        const isToday = d.toDateString() === now.toDateString();
+        const yesterday = new Date(now);
+        yesterday.setDate(now.getDate() - 1);
+        const isYesterday = d.toDateString() === yesterday.toDateString();
+
+        if (isToday) return 'Today';
+        if (isYesterday) return 'Yesterday';
+        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function getFormattedTime(ts) {
+        const d = ts ? new Date(ts) : new Date();
+        return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    }
+
+    // মেসেজ সেভ করার সময় বর্তমান তারিখ ও সময় (timestamp) সংরক্ষণ করা
+    const origSaveHistory = saveMessageToHistory;
+    saveMessageToHistory = function(partnerKey, partnerName, msgObj, botObj) {
+        if (!msgObj.timestamp) msgObj.timestamp = Date.now();
+        origSaveHistory(partnerKey, partnerName, msgObj, botObj);
+    };
+
+    // নতুন চ্যাট খুললে তারিখ রিসেট করা
+    const origOpenSaved = openSavedChat;
+    openSavedChat = function(partnerKey) {
+        lastShownDateLabel = '';
+        origOpenSaved(partnerKey);
+    };
+    const origStartBot = startBotSession;
+    startBotSession = function() {
+        lastShownDateLabel = '';
+        origStartBot();
+    };
+    const origEnterRoom = enterChatRoom;
+    enterChatRoom = async function(roomId) {
+        lastShownDateLabel = '';
+        await origEnterRoom(roomId);
+    };
+
+    // প্রতিটি মেসেজের উপরে Today/তারিখ এবং নিচে Time দেখানো
+    const origAppend = appendMessageUI;
+    appendMessageUI = function(msg) {
+        const box = document.getElementById('messages-box');
+        const ts = msg.timestamp || (msg.created_at ? new Date(msg.created_at).getTime() : Date.now());
+        const dateLabel = getFormattedDateLabel(ts);
+
+        if (dateLabel !== lastShownDateLabel) {
+            lastShownDateLabel = dateLabel;
+            const dateBadge = document.createElement('div');
+            dateBadge.className = 'flex justify-center my-2';
+            dateBadge.innerHTML = '<span class="px-3 py-0.5 bg-slate-200/80 text-slate-600 text-[11px] font-semibold rounded-full shadow-2xs">' + dateLabel + '</span>';
+            box.appendChild(dateBadge);
+        }
+
+        origAppend(msg);
+
+        const lastWrapper = box.lastElementChild;
+        if (lastWrapper && lastWrapper.classList.contains('flex-col')) {
+            const timeTag = document.createElement('span');
+            timeTag.className = 'text-[9px] text-slate-400 mt-0.5 px-1';
+            timeTag.innerText = getFormattedTime(ts);
+            lastWrapper.appendChild(timeTag);
+            box.scrollTop = box.scrollHeight;
+        }
+    };
+})();
