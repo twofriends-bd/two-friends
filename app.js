@@ -984,3 +984,94 @@ renderSavedChats();
         }, 400);
     });
 })();
+// ১. ডাবল End বাটন ঠিক করা এবং স্পষ্ট Back বাটন চালু করা
+(function fixHeaderButtons() {
+    const header = document.querySelector('#chat-screen > div:first-child');
+    if (!header) return;
+
+    // অতিরিক্ত ডাবল End বাটন থাকলে মুছে ফেলা
+    const endBtns = Array.from(header.querySelectorAll('button')).filter(b => b.innerText.includes('End'));
+    while (endBtns.length > 1) {
+        endBtns.pop().remove();
+    }
+
+    // বামপাশের Back বাটনটি স্পষ্টভাবে দেখানো এবং সরাসরি হোমে ফেরার কাজ দেওয়া
+    const leftDiv = header.querySelector('div:first-child');
+    if (leftDiv) {
+        let backBtn = leftDiv.querySelector('button');
+        if (!backBtn) {
+            backBtn = document.createElement('button');
+            leftDiv.insertBefore(backBtn, leftDiv.firstChild);
+        }
+        backBtn.type = 'button';
+        backBtn.className = 'px-2.5 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded-lg font-bold text-slate-700 cursor-pointer';
+        backBtn.innerText = '← Back';
+        backBtn.removeAttribute('onclick');
+        backBtn.onclick = function() {
+            clearTimeout(botReplyTimer);
+            sessionStorage.removeItem('tf_in_chat');
+            showScreen('home-screen');
+            renderSavedChats();
+        };
+    }
+})();
+
+// ২. পেজ রিফ্রেশ করলে চ্যাট না কেটে সরাসরি সেই চলমান চ্যাটেই ধরে রাখা
+(function keepChatAliveOnRefresh() {
+    const origBotSession = startBotSession;
+    startBotSession = function() {
+        origBotSession();
+        sessionStorage.setItem('tf_in_chat', 'bot');
+        sessionStorage.setItem('tf_bot_profile', JSON.stringify(currentBot));
+        sessionStorage.setItem('tf_bot_partner', partnerNickname);
+        sessionStorage.setItem('tf_my_nick', nickname);
+    };
+
+    const origOpenSaved = openSavedChat;
+    openSavedChat = function(partnerKey) {
+        origOpenSaved(partnerKey);
+        sessionStorage.setItem('tf_in_chat', 'saved');
+        sessionStorage.setItem('tf_saved_key', partnerKey);
+        sessionStorage.setItem('tf_my_nick', nickname);
+    };
+
+    // পেজ রিফ্রেশ হলে সাথে সাথেই চ্যাট স্ক্রিন ফিরিয়ে আনা
+    window.addEventListener('DOMContentLoaded', function() {
+        const mode = sessionStorage.getItem('tf_in_chat');
+        if (!mode) return;
+
+        setTimeout(() => {
+            const savedNick = sessionStorage.getItem('tf_my_nick');
+            if (savedNick) nickname = savedNick;
+
+            if (mode === 'saved') {
+                const key = sessionStorage.getItem('tf_saved_key');
+                if (key && getStoredChats()[key]) {
+                    openSavedChat(key);
+                    return;
+                }
+            }
+            if (mode === 'bot') {
+                const botData = JSON.parse(sessionStorage.getItem('tf_bot_profile') || 'null');
+                const pName = sessionStorage.getItem('tf_bot_partner') || 'Anonymous';
+                if (botData) {
+                    isBotChat = true;
+                    currentBot = botData;
+                    partnerNickname = pName;
+                    partnerIdGlobal = 'bot_' + botData.name;
+                    document.getElementById('partner-label').innerText = '💬 ' + nickname + ' ↔ ' + partnerNickname;
+                    document.getElementById('ended-banner').classList.add('hidden');
+                    document.getElementById('chat-form').classList.remove('hidden');
+
+                    const chats = getStoredChats();
+                    const box = document.getElementById('messages-box');
+                    box.innerHTML = '<div class="text-center text-xs text-slate-500 my-2">🎉 আপনি (<b>' + nickname + '</b>) এবং <b>' + partnerNickname + '</b> যুক্ত হয়েছেন!</div>';
+                    if (chats[partnerIdGlobal]) {
+                        chats[partnerIdGlobal].messages.forEach(m => appendMessageUI(m));
+                    }
+                    showScreen('chat-screen');
+                }
+            }
+        }, 300);
+    });
+})();
