@@ -569,4 +569,39 @@ window.addEventListener('beforeunload', () => {
     if (currentUser) supabaseClient.from('chat_queue').delete().eq('user_id', currentUser.id);
 });
 
-initAuth();
+initAuth();(function setupHideNameOption() {
+    const nickInput = document.getElementById('open-nickname');
+    if (!nickInput) return;
+    nickInput.value = '';
+    nickname = '';
+
+    const label = document.createElement('label');
+    label.className = 'flex items-center justify-center gap-2 text-xs text-slate-600 cursor-pointer select-none py-1';
+    label.innerHTML = '<input id="hide-name-toggle" type="checkbox" class="w-4 h-4 accent-pink-500 rounded"><span>নাম হাইড রাখুন (Hide Name / Anonymous) 🕵️</span>';
+    nickInput.parentNode.insertBefore(label, nickInput.nextSibling);
+
+    const toggle = document.getElementById('hide-name-toggle');
+    toggle.onchange = function() {
+        if (toggle.checked) {
+            nickInput.value = '';
+            nickInput.disabled = true;
+            nickInput.placeholder = 'আপনার নাম হাইড করা আছে 🕵️';
+        } else {
+            nickInput.disabled = false;
+            nickInput.placeholder = 'নিকনেম দিন (না দিলেও সমস্যা নেই)';
+        }
+    };
+
+    const origStart = startOpenChat;
+    startOpenChat = async function() {
+        const val = nickInput.value.trim();
+        if (toggle.checked || !val) {
+            nickname = 'Anonymous';
+            nickInput.value = '';
+        } else {
+            nickname = val;
+        }
+        await origStart();
+    };
+})();
+
