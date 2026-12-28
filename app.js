@@ -1075,3 +1075,85 @@ renderSavedChats();
         }, 300);
     });
 })();
+(function finalFixChatHeaderAndRefresh() {
+    const header = document.querySelector('#chat-screen > div:first-child');
+    if (header) {
+        const allBtns = Array.from(header.querySelectorAll('button'));
+        let endCount = 0;
+        allBtns.forEach(b => {
+            if (b.innerText.includes('End')) {
+                endCount++;
+                if (endCount > 1) b.remove();
+            }
+        });
+
+        const leftBox = header.querySelector('div:first-child');
+        if (leftBox && !document.getElementById('custom-back-btn')) {
+            const oldBack = leftBox.querySelector('button');
+            if (oldBack) oldBack.remove();
+
+            const backBtn = document.createElement('button');
+            backBtn.id = 'custom-back-btn';
+            backBtn.type = 'button';
+            backBtn.className = 'px-2.5 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded-lg font-bold text-slate-700 cursor-pointer';
+            backBtn.innerText = '← Back';
+            backBtn.onclick = function() {
+                clearTimeout(botReplyTimer);
+                localStorage.removeItem('tf_active_session');
+                showScreen('home-screen');
+                renderSavedChats();
+            };
+            leftBox.insertBefore(backBtn, leftBox.firstChild);
+        }
+    }
+
+    const oldStartBot = startBotSession;
+    startBotSession = function() {
+        oldStartBot();
+        localStorage.setItem('tf_active_session', JSON.stringify({
+            type: 'bot',
+            bot: currentBot,
+            partner: partnerNickname,
+            nick: nickname
+        }));
+    };
+
+    const oldOpenSaved = openSavedChat;
+    openSavedChat = function(partnerKey) {
+        oldOpenSaved(partnerKey);
+        localStorage.setItem('tf_active_session', JSON.stringify({
+            type: 'saved',
+            key: partnerKey,
+            nick: nickname
+        }));
+    };
+
+    const savedSession = localStorage.getItem('tf_active_session');
+    if (savedSession) {
+        try {
+            const s = JSON.parse(savedSession);
+            if (s.nick) nickname = s.nick;
+            setTimeout(() => {
+                if (s.type === 'saved' && s.key && getStoredChats()[s.key]) {
+                    oldOpenSaved(s.key);
+                } else if (s.type === 'bot' && s.bot) {
+                    isBotChat = true;
+                    currentBot = s.bot;
+                    partnerNickname = s.partner || 'Anonymous';
+                    partnerIdGlobal = 'bot_' + s.bot.name;
+                    document.getElementById('partner-label').innerText = '💬 ' + nickname + ' ↔ ' + partnerNickname;
+                    document.getElementById('ended-banner').classList.add('hidden');
+                    document.getElementById('chat-form').classList.remove('hidden');
+
+                    const chats = getStoredChats();
+                    const box = document.getElementById('messages-box');
+                    box.innerHTML = '<div class="text-center text-xs text-slate-500 my-2">🎉 আপনি (<b>' + nickname + '</b>) এবং <b>' + partnerNickname + '</b> যুক্ত হয়েছেন!</div>';
+                    if (chats[partnerIdGlobal]) {
+                        chats[partnerIdGlobal].messages.forEach(m => appendMessageUI(m));
+                    }
+                    showScreen('chat-screen');
+                }
+            }, 350);
+        } catch (e) {}
+    }
+})();
