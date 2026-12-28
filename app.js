@@ -732,3 +732,64 @@ startBotSession = function() {
         await origNext();
     };
 })();
+// চ্যাটের উপরে স্পষ্ট Close/End বাটন ও ব্যাক বাটনে Save/Delete অপশন যুক্ত করা
+(function setupCloseAndSaveOption() {
+    const blockBtn = document.querySelector('#chat-screen button[onclick="blockCurrentPartner()"]');
+    const backBtn = document.querySelector('#chat-screen button[onclick="backToHome()"]');
+    const modal = document.getElementById('save-delete-modal');
+    if (!blockBtn || !modal) return;
+
+    // উপরে ডানপাশে লাল রঙের "✕ End" বাটন তৈরি করা
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'px-2.5 py-1 bg-rose-500 hover:bg-rose-600 text-white rounded-lg font-semibold';
+    closeBtn.innerText = '✕ End';
+    blockBtn.parentNode.appendChild(closeBtn);
+
+    closeBtn.onclick = function() {
+        modal.classList.remove('hidden');
+    };
+
+    // বামপাশের তীর (←) বাটনে চাপলেও Save/Delete অপশন দেখাবে
+    if (backBtn) {
+        backBtn.removeAttribute('onclick');
+        backBtn.onclick = function() {
+            modal.classList.remove('hidden');
+        };
+    }
+
+    // পপ-আপের ভেতরে শুধু "Save & Exit" এবং "Delete & Exit" বাটন যোগ করা
+    const btnGroup = modal.querySelector('.flex.gap-2');
+    if (btnGroup) {
+        btnGroup.className = 'flex flex-col gap-2';
+        btnGroup.innerHTML = '<button id="btn-save-exit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold py-2.5 rounded-xl">💾 Save রাখুন (হোমে ফিরে যান)</button>' +
+            '<button id="btn-del-exit" class="w-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold py-2.5 rounded-xl">🗑️ Delete করে দিন (হোমে যান)</button>' +
+            '<button id="btn-del-next-new" class="w-full bg-pink-500 hover:bg-pink-600 text-white text-xs font-bold py-2.5 rounded-xl">🔄 Delete করে নতুন চ্যাটে যান</button>';
+
+        document.getElementById('btn-save-exit').onclick = function() {
+            modal.classList.add('hidden');
+            backToHome();
+        };
+
+        document.getElementById('btn-del-exit').onclick = function() {
+            modal.classList.add('hidden');
+            if (partnerIdGlobal) {
+                const chats = getStoredChats();
+                delete chats[partnerIdGlobal];
+                localStorage.setItem('tf_saved_chats', JSON.stringify(chats));
+            }
+            backToHome();
+        };
+
+        document.getElementById('btn-del-next-new').onclick = async function() {
+            modal.classList.add('hidden');
+            if (partnerIdGlobal) {
+                const chats = getStoredChats();
+                delete chats[partnerIdGlobal];
+                localStorage.setItem('tf_saved_chats', JSON.stringify(chats));
+            }
+            isBotChat = false;
+            await startOpenChat();
+        };
+    }
+})();
