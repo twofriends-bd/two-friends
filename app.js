@@ -885,3 +885,69 @@ renderSavedChats = function() {
 };
 
 renderSavedChats();
+// পাসওয়ার্ড রিকভারি (Forgot Password & Reset Password) সিস্টেম
+(function setupPasswordRecovery() {
+    const loginForm = document.querySelector('#login-screen form');
+    if (!loginForm) return;
+
+    // ১. লগইন বাটনের নিচে "Forgot Password?" লিংক তৈরি করা
+    const forgotBtn = document.createElement('button');
+    forgotBtn.type = 'button';
+    forgotBtn.className = 'text-xs text-pink-600 font-semibold hover:underline block mx-auto pt-1';
+    forgotBtn.innerText = 'পাসওয়ার্ড ভুলে গেছেন? (Forgot Password)';
+    loginForm.appendChild(forgotBtn);
+
+    forgotBtn.onclick = async function() {
+        const emailInput = document.getElementById('auth-email');
+        const email = emailInput.value.trim() || prompt('আপনার অ্যাকাউন্টের Gmail ঠিকানা লিখুন:');
+        if (!email) return;
+
+        forgotBtn.disabled = true;
+        forgotBtn.innerText = 'রিসেট লিংক পাঠানো হচ্ছে...';
+
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+            redirectTo: window.location.origin + window.location.pathname
+        });
+
+        forgotBtn.disabled = false;
+        forgotBtn.innerText = 'পাসওয়ার্ড ভুলে গেছেন? (Forgot Password)';
+
+        if (error) {
+            alert('❌ সমস্যা হয়েছে: ' + error.message);
+        } else {
+            alert('✅ আপনার Gmail (' + email + ')-এ পাসওয়ার্ড রিসেট লিংক পাঠানো হয়েছে! ইনবক্স বা Spam ফোল্ডার চেক করে লিংকে ক্লিক করুন।');
+        }
+    };
+
+    // ২. ইমেইলের রিসেট লিংকে ক্লিক করে ফিরে এলে নতুন পাসওয়ার্ড সেট করার পপ-আপ দেখানো
+    supabaseClient.auth.onAuthStateChange((event) => {
+        if (event === 'PASSWORD_RECOVERY') {
+            const modal = document.createElement('div');
+            modal.id = 'reset-pass-modal';
+            modal.className = 'fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50';
+            modal.innerHTML = '<div class="bg-white rounded-2xl max-w-xs w-full p-5 text-center space-y-3 shadow-2xl">' +
+                '<div class="text-3xl">🔐</div>' +
+                '<h3 class="font-bold text-base text-slate-800">নতুন পাসওয়ার্ড দিন</h3>' +
+                '<input id="new-recovery-pass" type="password" minlength="6" placeholder="নতুন পাসওয়ার্ড (৬+ অক্ষর)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm text-center">' +
+                '<button id="save-new-pass-btn" class="w-full bg-pink-500 hover:bg-pink-600 text-white text-xs font-bold py-2.5 rounded-xl">পাসওয়ার্ড সেভ করুন ✅</button>' +
+                '</div>';
+            document.body.appendChild(modal);
+
+            document.getElementById('save-new-pass-btn').onclick = async function() {
+                const newPassword = document.getElementById('new-recovery-pass').value;
+                if (!newPassword || newPassword.length < 6) {
+                    alert('কমপক্ষে ৬ অক্ষরের নতুন পাসওয়ার্ড দিন।');
+                    return;
+                }
+                const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+                if (error) {
+                    alert('❌ ' + error.message);
+                } else {
+                    alert('🎉 পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে!');
+                    modal.remove();
+                    showScreen('home-screen');
+                }
+            };
+        }
+    });
+})();
