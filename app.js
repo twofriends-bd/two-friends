@@ -3423,3 +3423,41 @@ saveNicknameToDB = async function(name) {
         bindCardClick('নতুন গ্রুপ তৈরি করুন', showCreateGroupPopup);
     }, 900);
 })();
+// ড্যাশবোর্ডের সব বাটন ও কার্ডে গ্লোবাল ক্লিক ইভেন্ট যুক্ত করা (১০০% কাজ করবে)
+(function enableGlobalDashboardClicks() {
+    document.addEventListener('click', function(e) {
+        const home = document.getElementById('home-screen');
+        if (!home || home.classList.contains('hidden')) return;
+
+        // পপ-আপের ভেতরে ক্লিক করলে কিছু করবে না
+        if (e.target.closest('#tf-unified-popup') || e.target.closest('#social-hub-modal')) return;
+
+        const targetEl = e.target.closest('button, div.border, div.rounded-xl, div.rounded-2xl');
+        if (!targetEl || !home.contains(targetEl)) return;
+
+        const txt = targetEl.innerText || '';
+
+        if (txt.includes('প্রোফাইল') || txt.includes('Profile')) {
+            const pBtn = document.getElementById('open-profile-btn');
+            if (pBtn) pBtn.click();
+        } else if (txt.includes('ফ্রেন্ড রিকোয়েস্ট') || txt.includes('Friend Requests')) {
+            const sBtn = document.getElementById('open-search-btn');
+            if (sBtn) sBtn.click();
+        } else if (txt.includes('ফ্রেন্ডস (Friends)') || txt.includes('View Friend List')) {
+            const sBtn = document.getElementById('open-search-btn');
+            if (sBtn) sBtn.click();
+        } else if (txt.includes('নতুন গ্রুপ তৈরি করুন') || txt.includes('Create Group')) {
+            const gBtn = document.getElementById('open-groups-btn');
+            if (gBtn) gBtn.click();
+        } else if (txt.includes('গ্রুপে যুক্ত হোন') || txt.includes('Join Group') || txt.includes('জনপ্রিয় গ্রুপসমূহ') || txt.includes('গ্রুপ মেসেজ')) {
+            const gBtn = document.getElementById('open-groups-btn');
+            if (gBtn) gBtn.click();
+        } else if (txt.includes('পার্সোনাল মেসেজ') || txt.includes('Personal Messages')) {
+            const sBtn = document.getElementById('open-search-btn');
+            if (sBtn) sBtn.click();
+        } else if (txt.includes('Blocked List')) {
+            const blocked = JSON.parse(localStorage.getItem('tf_blocked_users') || '[]');
+            alert(blocked.length ? ('🚫 Blocked Users:\n' + blocked.join(', ')) : '✅ আপনার ব্লক লিস্টে কেউ নেই।');
+        }
+    });
+})();
