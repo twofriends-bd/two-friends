@@ -2303,3 +2303,55 @@ saveNicknameToDB = async function(name) {
         homeFooter.appendChild(termsLink);
     }
 })();
+// প্রাইভেসি পলিসি (Privacy Policy) পপ-আপ ও ফুটার লিংক সিস্টেম
+(function setupPrivacyPolicyModal() {
+    const privacyModal = document.createElement('div');
+    privacyModal.id = 'privacy-policy-modal';
+    privacyModal.className = 'hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50';
+    privacyModal.innerHTML = '<div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl max-h-[88vh] flex flex-col border border-emerald-200">' +
+        '<div class="border-b pb-2 flex justify-between items-center">' +
+        '<h3 class="font-extrabold text-sm text-emerald-700">🔒 গোপনীয়তা নীতিমালা (Privacy Policy)</h3>' +
+        '<span class="text-[10px] text-slate-400">হালনাগাদ: ডিসেম্বর ২০২৬</span>' +
+        '</div>' +
+        '<div class="overflow-y-auto space-y-2.5 text-xs text-slate-700 leading-relaxed pr-1 flex-1">' +
+        '<p><b>Two Friends</b> ব্যবহারকারীদের তথ্যের গোপনীয়তা রক্ষায় প্রতিশ্রুতিবদ্ধ।</p>' +
+        '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">' +
+        '<p class="font-bold text-slate-800">১. আমরা কী তথ্য সংগ্রহ করি</p>' +
+        '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+        '<li><b>অ্যাকাউন্ট তথ্য:</b> আপনি যদি স্থায়ী অ্যাকাউন্ট (Sign Up) তৈরি করেন, তবে আপনার দেওয়া নাম/ইউজারনেম এবং পাসওয়ার্ড (এনক্রিপ্টেড অবস্থায়)।</li>' +
+        '<li><b>চ্যাট ডেটা:</b> \'Saved Chats\' ফিচার সচল রাখতে এবং নিরাপত্তার স্বার্থে চ্যাট লগ সাময়িকভাবে সংরক্ষিত হতে পারে।</li>' +
+        '<li><b>নিরাপত্তা তথ্য:</b> অপব্যবহার ও স্প্যাম রোধ করতে আপনার ডিভাইসের আইপি অ্যাড্রেস (IP Address) এবং ব্রাউজারের তথ্য।</li>' +
+        '</ul></div>' +
+        '<div class="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-1">' +
+        '<p class="font-bold text-emerald-800">২. তথ্যের ব্যবহার ও সুরক্ষা</p>' +
+        '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+        '<li>আপনার তথ্য কোনো তৃতীয় পক্ষ বা বিজ্ঞাপনদাতার কাছে বিক্রি করা হয় না।</li>' +
+        '<li>আপনি চাইলে যেকোনো সময় আপনার সেভ করা চ্যাট বা অ্যাকাউন্ট মুছে ফেলতে পারবেন।</li>' +
+        '</ul></div>' +
+        '<div class="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-1">' +
+        '<p class="font-bold text-amber-800">৩. আইনি সহায়তা</p>' +
+        '<p class="text-slate-600">• কোনো অপরাধ বা সাইবার হয়রানির অভিযোগে আদালত বা আইনশৃঙ্খলা রক্ষাকারী বাহিনী বৈধ প্রক্রিয়ায় তথ্য চাইলে, দেশের প্রচলিত আইন অনুযায়ী <b>Two Friends</b> কর্তৃপক্ষ প্রয়োজনীয় তথ্য প্রদান করতে বাধ্য থাকবে।</p>' +
+        '</div></div>' +
+        '<div class="pt-2 border-t">' +
+        '<button type="button" id="close-privacy-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl cursor-pointer">বুঝেছি (Close)</button>' +
+        '</div></div>';
+    document.body.appendChild(privacyModal);
+
+    document.getElementById('close-privacy-btn').onclick = function() {
+        privacyModal.classList.add('hidden');
+    };
+
+    const homeFooter = document.querySelector('#home-screen > div:last-child .flex');
+    if (homeFooter) {
+        const sep = document.createElement('span');
+        sep.className = 'text-slate-300';
+        sep.innerText = '|';
+        const privacyLink = document.createElement('button');
+        privacyLink.type = 'button';
+        privacyLink.className = 'text-emerald-700 font-bold hover:underline cursor-pointer';
+        privacyLink.innerText = '🔒 প্রাইভেসি';
+        privacyLink.onclick = () => privacyModal.classList.remove('hidden');
+        homeFooter.appendChild(sep);
+        homeFooter.appendChild(privacyLink);
+    }
+})();
