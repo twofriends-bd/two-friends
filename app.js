@@ -2891,3 +2891,97 @@ saveNicknameToDB = async function(name) {
         renderViewMode();
     };
 })();
+// পুরো ওয়েবসাইটের ভাষা পরিবর্তন সিস্টেম (উপরে "🌐 বাংলা / English" বাটন)
+(function setupGlobalSiteLanguageSwitcher() {
+    let siteLang = localStorage.getItem('tf_site_lang') || 'bn';
+
+    const uiTextMap = {
+        en: {
+            langBtn: '🌐 বাংলা',
+            heroTitle: 'Start Open Chat',
+            heroSub: 'Connect instantly with a random stranger or friend',
+            nickPlaceholder: 'Enter Nickname (Optional)',
+            hideNameText: 'Hide Name (Anonymous) 🕵️',
+            startBtn: '🚀 Start Open Chat Now',
+            profileBtn: '👤 My Profile',
+            searchBtn: '🔍 Find Friends',
+            groupsBtn: '👥 Groups',
+            savedHeader: '💬 Saved Chats',
+            inboxHeader: '🔔 Inbox & Friend Requests',
+            friendsHeader: '🤝 My Friends',
+            msgPlaceholder: 'Type a message...',
+            sendBtn: 'Send',
+            nextBtn: 'Next'
+        },
+        bn: {
+            langBtn: '🌐 English',
+            heroTitle: 'ওপেন চ্যাট শুরু করুন',
+            heroSub: 'অপরিচিত বন্ধু বা নতুন কারো সাথে সরাসরি কথা বলুন',
+            nickPlaceholder: 'নিকনেম দিন (না দিলেও সমস্যা নেই)',
+            hideNameText: 'নাম হাইড রাখুন (Anonymous) 🕵️',
+            startBtn: '🚀 চ্যাট শুরু করুন (Start Chat)',
+            profileBtn: '👤 আমার প্রোফাইল',
+            searchBtn: '🔍 বন্ধু খুঁজুন',
+            groupsBtn: '👥 গ্রুপ চ্যাট',
+            savedHeader: '💬 আগের চ্যাটসমূহ',
+            inboxHeader: '🔔 ইনবক্স ও ফ্রেন্ড রিকোয়েস্ট',
+            friendsHeader: '🤝 আপনার বন্ধু তালিকা',
+            msgPlaceholder: 'মেসেজ লিখুন...',
+            sendBtn: 'পাঠান',
+            nextBtn: 'পরবর্তী'
+        }
+    };
+
+    function applySiteLanguage() {
+        const d = uiTextMap[siteLang];
+        const toggleBtn = document.getElementById('global-lang-toggle-btn');
+        if (toggleBtn) toggleBtn.innerText = d.langBtn;
+
+        const hTitle = document.querySelector('#home-screen h2');
+        if (hTitle) hTitle.innerText = d.heroTitle;
+
+        const hSub = document.querySelector('#home-screen h2 + p');
+        if (hSub) hSub.innerText = d.heroSub;
+
+        const nickIn = document.getElementById('open-nickname');
+        if (nickIn && !nickIn.disabled) nickIn.placeholder = d.nickPlaceholder;
+
+        const hideSpan = document.querySelector('#hide-name-toggle + span');
+        if (hideSpan) hideSpan.innerText = d.hideNameText;
+
+        const startBtn = document.querySelector('#home-screen button.bg-gradient-to-r, #home-screen button.bg-pink-500');
+        if (startBtn && startBtn.innerText.includes('Chat')) startBtn.innerText = d.startBtn;
+
+        const pBtn = document.getElementById('open-profile-btn');
+        if (pBtn) pBtn.innerText = d.profileBtn;
+
+        const sBtn = document.getElementById('open-search-btn');
+        if (sBtn) sBtn.innerText = d.searchBtn;
+
+        const gBtn = document.getElementById('open-groups-btn');
+        if (gBtn) gBtn.innerText = d.groupsBtn;
+
+        const inboxTitle = document.querySelector('#live-inbox-section span');
+        if (inboxTitle) inboxTitle.innerText = d.inboxHeader;
+
+        const msgIn = document.getElementById('message-input');
+        if (msgIn) msgIn.placeholder = d.msgPlaceholder;
+    }
+
+    // একদম উপরের নেভিগেশন বারে ভাষা পরিবর্তন বাটন যুক্ত করা
+    const topRightBar = document.querySelector('header > div:last-child, #app > div:first-child > div:last-child');
+    if (topRightBar && !document.getElementById('global-lang-toggle-btn')) {
+        const langBtn = document.createElement('button');
+        langBtn.id = 'global-lang-toggle-btn';
+        langBtn.type = 'button';
+        langBtn.className = 'px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white border border-white/40 rounded-lg text-xs font-bold cursor-pointer';
+        langBtn.onclick = function() {
+            siteLang = (siteLang === 'bn') ? 'en' : 'bn';
+            localStorage.setItem('tf_site_lang', siteLang);
+            applySiteLanguage();
+        };
+        topRightBar.insertBefore(langBtn, topRightBar.firstChild);
+    }
+
+    setTimeout(applySiteLanguage, 600);
+})();
