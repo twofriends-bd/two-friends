@@ -1936,3 +1936,117 @@ saveNicknameToDB = async function(name) {
     const badge = document.getElementById('user-badge');
     if (badge) badge.innerText = 'You: ' + name + ' (@' + finalUsername + ')';
 };
+// লাইভ ইনবক্স ও ফ্রেন্ড রিকোয়েস্ট নোটিফিকেশন সিস্টেম (মেসেঞ্জারের মতো)
+(function setupLiveInboxAndRequests() {
+    const homeCenter = document.querySelector('#home-screen > div:first-child');
+    if (!homeCenter) return;
+
+    // ১. হোম স্ক্রিনে "Notifications & Inbox" বক্স তৈরি করা
+    const inboxBox = document.createElement('div');
+    inboxBox.id = 'live-inbox-section';
+    inboxBox.className = 'w-full max-w-xs pt-2 text-left';
+    inboxBox.innerHTML = '<div class="flex justify-between items-center mb-1">' +
+        '<span class="text-xs font-bold text-pink-600">🔔 ইনবক্স ও ফ্রেন্ড রিকোয়েস্ট (Inbox)</span>' +
+        '<button type="button" id="refresh-inbox-btn" class="text-[11px] text-slate-500 hover:underline cursor-pointer">🔄 Refresh</button>' +
+        '</div>' +
+        '<div id="live-inbox-list" class="max-h-32 overflow-y-auto space-y-1.5 border border-pink-200 rounded-xl p-2 bg-pink-50/40 text-xs">' +
+        '<p class="text-slate-400 text-center py-1">কোনো নতুন মেসেজ বা রিকোয়েস্ট নেই</p>' +
+        '</div>';
+    homeCenter.appendChild(inboxBox);
+
+    // ২. ইনবক্স ও ফ্রেন্ড রিকোয়েস্ট লোড করার ফাংশন
+    async function loadIncomingInbox() {
+        if (!currentUser) return;
+        const listEl = document.getElementById('live-inbox-list');
+        if (!listEl) return;
+
+        // যারা আপনাকে Add Friend করেছে তাদের খোঁজা
+        const { data: reqRows } = await supabaseClient
+            .from('user_friends')
+            .select('user_id, created_at')
+            .eq('friend_id', currentUser.id)
+            .order('created_at', { ascending: false });
+
+        // যারা আপনাকে Direct Message পাঠিয়েছে তাদের খোঁজা
+        const { data: msgRows } = await supabaseClient
+            .from('direct_messages')
+            .select('sender_id, message, created_at')
+            .eq('receiver_id', currentUser.id)
+            .order('created_at', { ascending: false })
+            .limit(20);
+
+        const senderIds = new Set();
+        (reqRows || []).forEach(r => senderIds.add(r.user_id));
+        (msgRows || []).forEach(m => senderIds.add(m.sender_id));
+
+        if (senderIds.size === 0) {
+            listEl.innerHTML = '<p class="text-slate-400 text-center py-1">কোনো নতুন মেসেজ বা রিকোয়েস্ট নেই</p>';
+            return;
+        }
+
+        const idsArr = Array.from(senderIds);
+        const { data: profiles } = await supabaseClient
+            .from('profiles')
+            .select('user_id, nickname, username, avatar_url')
+            .in('user_id', idsArr);
+
+        const profMap = {};
+        (profiles || []).forEach(p => { profMap[p.user_id] = p; });
+
+        let html = '';
+
+        // ফ্রেন্ড রিকোয়েস্ট কার্ড
+        (reqRows || []).forEach(r => {
+            const p = profMap[r.user_id] || { nickname: 'User #' + r.user_id.slice(0, 5) };
+            const safeName = (p.nickname || 'User').replace(/'/g, '');
+            html += '<div class="p-2 bg-white rounded-lg border border-emerald-200 flex justify-between items-center gap-2">' +
+                '<div><p class="font-bold text-slate-700">🤝 ' + safeName + '</p><p class="text-[10px] text-emerald-600">আপনাকে ফ্রেন্ড রিকোয়েস্ট পাঠিয়েছে</p></div>' +
+                '<div class="flex gap-1">' +
+                '<button onclick="window._acceptFriendReq(\'' + r.user_id + '\', \'' + safeName + '\')" class="px-2 py-1 bg-emerald-500 text-white rounded font-bold text-[10px] cursor-pointer">Accept</button>' +
+                '<button onclick="window._startDirectChat(\'' + r.user_id + '\', \'' + safeName + '\')" class="px-2 py-1 bg-pink-500 text-white rounded font-bold text-[10px] cursor-pointer">Reply</button>' +
+                '</div></div>';
+        });
+
+        // ইনকামিং মেসেজ কার্ড (প্রতিটি সেন্ডারের সর্বশেষ মেসেজ)
+        const shownMsgSenders = new Set();
+        (msgRows || []).forEach(m => {
+            if (shownMsgSenders.has(m.sender_id)) return;
+            shownMsgSenders.add(m.sender_id);
+            const p = profMap[m.sender_id] || { nickname: 'User #' + m.sender_id.slice(0, 5) };
+            const safeName = (p.nickname || 'User').replace(/'/g, '');
+            html += '<div onclick="window._startDirectChat(\'' + m.sender_id + '\', \'' + safeName + '\')" class="p-2 bg-white rounded-lg border border-pink-200 hover:bg-pink-50 cursor-pointer flex justify-between items-center gap-2">' +
+                '<div class="overflow-hidden"><p class="font-bold text-slate-700">📩 ' + safeName + '</p><p class="text-[11px] text-slate-500 truncate max-w-[160px]">' + m.message + '</p></div>' +
+                '<span class="px-2 py-1 bg-pink-500 text-white rounded font-bold text-[10px] shrink-0">Open Chat</span>' +
+                '</div>';
+        });
+
+        listEl.innerHTML = html;
+    }
+
+    window._acceptFriendReq = async function(senderId, senderName) {
+        await supabaseClient.from('user_friends').upsert({ user_id: currentUser.id, friend_id: senderId });
+        alert('✅ আপনি এবং ' + senderName + ' এখন বন্ধু!');
+        loadIncomingInbox();
+    };
+
+    document.getElementById('refresh-inbox-btn').onclick = loadIncomingInbox;
+
+    // ৩. রিয়েল-টাইম লিসেনার: কেউ মেসেজ বা রিকোয়েস্ট পাঠালেই সাথে সাথে দেখানো
+    setTimeout(() => {
+        loadIncomingInbox();
+        if (!currentUser) return;
+
+        supabaseClient.channel('global-inbox-' + currentUser.id)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: 'receiver_id=eq.' + currentUser.id }, payload => {
+                loadIncomingInbox();
+                const badge = document.getElementById('user-badge');
+                if (badge) badge.innerText = '📩 নতুন মেসেজ এসেছে!';
+            })
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_friends', filter: 'friend_id=eq.' + currentUser.id }, payload => {
+                loadIncomingInbox();
+                const badge = document.getElementById('user-badge');
+                if (badge) badge.innerText = '🤝 নতুন ফ্রেন্ড রিকোয়েস্ট!';
+            })
+            .subscribe();
+    }, 1500);
+})();
