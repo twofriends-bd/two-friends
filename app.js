@@ -3225,3 +3225,146 @@ saveNicknameToDB = async function(name) {
         updateLiveDashboardCounts();
     }, 900);
 })();
+(function initCleanDashboardPopups() {
+    let popOverlay = document.getElementById('tf-unified-popup');
+    if (!popOverlay) {
+        popOverlay = document.createElement('div');
+        popOverlay.id = 'tf-unified-popup';
+        popOverlay.className = 'hidden fixed inset-0 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4 z-50';
+        popOverlay.innerHTML = '<div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-pink-100 max-h-[85vh] flex flex-col space-y-3">' +
+            '<div class="flex justify-between items-center border-b border-slate-100 pb-2.5">' +
+            '<h3 id="tf-pop-title" class="font-extrabold text-sm text-slate-800">Popup</h3>' +
+            '<button type="button" id="tf-pop-close" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 font-bold text-xs cursor-pointer">✕</button>' +
+            '</div>' +
+            '<div id="tf-pop-body" class="overflow-y-auto space-y-2.5 text-xs flex-1 pr-0.5"></div>' +
+            '</div>';
+        document.body.appendChild(popOverlay);
+        document.getElementById('tf-pop-close').onclick = () => popOverlay.classList.add('hidden');
+        popOverlay.onclick = (e) => { if (e.target === popOverlay) popOverlay.classList.add('hidden'); };
+    }
+
+    function openPopup(titleText, bodyHtml) {
+        document.getElementById('tf-pop-title').innerText = titleText;
+        document.getElementById('tf-pop-body').innerHTML = bodyHtml;
+        popOverlay.classList.remove('hidden');
+    }
+
+    function bindCardClick(matchText, handler) {
+        document.querySelectorAll('#home-screen button, #home-screen div').forEach(el => {
+            if (el.children.length <= 3 && el.innerText && el.innerText.includes(matchText)) {
+                el.style.cursor = 'pointer';
+                el.onclick = function(e) { e.stopPropagation(); handler(); };
+            }
+        });
+    }
+
+    async function showFriendRequestsPopup() {
+        openPopup('🔔 ফ্রেন্ড রিকোয়েস্ট (Friend Requests)', '<p class="text-center text-slate-400 py-4">লোড হচ্ছে...</p>');
+        if (!currentUser) return;
+        const { data: reqs } = await supabaseClient.from('user_friends').select('id, user_id').eq('friend_id', currentUser.id);
+        const body = document.getElementById('tf-pop-body');
+        if (!reqs || reqs.length === 0) {
+            body.innerHTML = '<p class="text-center text-slate-400 py-4">কোনো নতুন ফ্রেন্ড রিকোয়েস্ট নেই</p>';
+            return;
+        }
+        const ids = reqs.map(r => r.user_id);
+        const { data: profs } = await supabaseClient.from('profiles').select('user_id, nickname, username, avatar_url').in('user_id', ids);
+        const pMap = {};
+        (profs || []).forEach(p => { pMap[p.user_id] = p; });
+
+        body.innerHTML = reqs.map(r => {
+            const p = pMap[r.user_id] || { nickname: 'User #' + r.user_id.slice(0, 5), username: r.user_id.slice(0, 6) };
+            const sName = (p.nickname || 'User').replace(/'/g, '');
+            const av = p.avatar_url ? '<img src="' + p.avatar_url + '" class="w-9 h-9 rounded-full object-cover">' : '<div class="w-9 h-9 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center font-bold">👤</div>';
+            return '<div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center gap-2">' +
+                '<div class="flex items-center gap-2">' + av + '<div><p class="font-bold text-slate-800">' + sName + '</p><p class="text-[10px] text-slate-400">@' + (p.username || r.user_id.slice(0, 6)) + '</p></div></div>' +
+                '<div class="flex gap-1">' +
+                '<button onclick="window._popAcceptReq(\'' + r.user_id + '\', \'' + sName + '\')" class="px-2.5 py-1.5 bg-emerald-500 text-white rounded-lg font-bold text-[11px] cursor-pointer">Accept</button>' +
+                '<button onclick="window._popDeclineReq(' + r.id + ')" class="px-2 py-1.5 bg-rose-100 text-rose-600 rounded-lg font-bold text-[11px] cursor-pointer">✕</button>' +
+                '</div></div>';
+        }).join('');
+    }
+
+    window._popAcceptReq = async function(senderId, senderName) {
+        await supabaseClient.from('user_friends').upsert({ user_id: currentUser.id, friend_id: senderId });
+        alert('✅ আপনি এবং ' + senderName + ' এখন বন্ধু!');
+        popOverlay.classList.add('hidden');
+    };
+
+    window._popDeclineReq = async function(rowId) {
+        await supabaseClient.from('user_friends').delete().eq('id', rowId);
+        showFriendRequestsPopup();
+    };
+
+    async function showFriendsListPopup() {
+        openPopup('🤝 আপনার বন্ধু তালিকা (Friends)', '<p class="text-center text-slate-400 py-4">লোড হচ্ছে...</p>');
+        if (!currentUser) return;
+        const { data: sent } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+        const { data: recv } = await supabaseClient.from('user_friends').select('user_id').eq('friend_id', currentUser.id);
+        const set = new Set();
+        (sent || []).forEach(r => set.add(r.friend_id));
+        (recv || []).forEach(r => set.add(r.user_id));
+        set.delete(currentUser.id);
+
+        const body = document.getElementById('tf-pop-body');
+        if (set.size === 0) {
+            body.innerHTML = '<p class="text-center text-slate-400 py-4">এখনো কোনো বন্ধু যুক্ত হয়নি</p>';
+            return;
+        }
+        const ids = Array.from(set);
+        const { data: profs } = await supabaseClient.from('profiles').select('user_id, nickname, username, avatar_url').in('user_id', ids);
+        const pMap = {};
+        (profs || []).forEach(p => { pMap[p.user_id] = p; });
+
+        body.innerHTML = ids.map(fId => {
+            const p = pMap[fId] || { nickname: 'Friend #' + fId.slice(0, 5), username: fId.slice(0, 6) };
+            const sName = (p.nickname || 'Friend').replace(/'/g, '');
+            const av = p.avatar_url ? '<img src="' + p.avatar_url + '" class="w-9 h-9 rounded-full object-cover">' : '<div class="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">👤</div>';
+            return '<div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center gap-2">' +
+                '<div class="flex items-center gap-2">' + av + '<div><p class="font-bold text-slate-800">' + sName + '</p><p class="text-[10px] text-slate-400">@' + (p.username || fId.slice(0, 6)) + '</p></div></div>' +
+                '<button onclick="document.getElementById(\'tf-unified-popup\').classList.add(\'hidden\'); window._startDirectChat(\'' + fId + '\', \'' + sName + '\')" class="px-3 py-1.5 bg-pink-500 text-white rounded-lg font-bold text-[11px] cursor-pointer">Message</button>' +
+                '</div>';
+        }).join('');
+    }
+
+    function showPersonalMessagesPopup() {
+        const chats = getStoredChats();
+        const keys = Object.keys(chats);
+        if (keys.length === 0) {
+            openPopup('💬 পার্সোনাল মেসেজ (Personal Messages)', '<p class="text-center text-slate-400 py-4">কোনো পার্সোনাল মেসেজ হিস্ট্রি নেই</p>');
+            return;
+        }
+        const html = keys.reverse().map(k => {
+            const c = chats[k];
+            const last = c.messages[c.messages.length - 1];
+            const prev = last ? (last.audio ? '🎤 Voice message' : last.message) : '';
+            return '<div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center gap-2">' +
+                '<div onclick="document.getElementById(\'tf-unified-popup\').classList.add(\'hidden\'); openSavedChat(\'' + k + '\')" class="cursor-pointer overflow-hidden flex-1">' +
+                '<p class="font-bold text-slate-800 truncate">' + c.name + '</p>' +
+                '<p class="text-[11px] text-slate-500 truncate">' + prev + '</p></div>' +
+                '<button onclick="deleteSavedChatById(event, \'' + k + '\'); document.getElementById(\'tf-unified-popup\').classList.add(\'hidden\');" class="px-2 py-1 bg-rose-100 text-rose-600 rounded-lg font-bold text-[11px] cursor-pointer">🗑️</button>' +
+                '</div>';
+        }).join('');
+        openPopup('💬 পার্সোনাল মেসেজ (Personal Messages)', html);
+    }
+
+    function showCreateGroupPopup() {
+        const html = '<div class="space-y-3">' +
+            '<div><label class="font-bold text-slate-700 block mb-1">গ্রুপের নাম (Group Name):</label>' +
+            '<input id="pop-new-grp-name" type="text" maxlength="30" placeholder="যেমন: বন্ধু আড্ডা গ্রুপ" class="w-full px-3 py-2 border rounded-xl"></div>' +
+            '<div><label class="font-bold text-slate-700 block mb-1">গ্রুপের ধরন (Privacy):</label>' +
+            '<select id="pop-new-grp-type" class="w-full px-3 py-2 border rounded-xl bg-white font-bold text-slate-700">' +
+            '<option value="public">🌐 Public Group (সবাই লিস্টে দেখবে)</option>' +
+            '<option value="private">🔒 Private Group (গোপন লিংক ছাড়া দেখাবে না)</option>' +
+            '</select></div>' +
+            '<button id="pop-create-grp-submit" class="w-full py-2.5 bg-pink-500 hover:bg-pink-600 text-white font-bold rounded-xl cursor-pointer">+ Create Group Now</button>' +
+            '</div>';
+        openPopup('➕ নতুন গ্রুপ তৈরি করুন (Create Group)', html);
+
+        document.getElementById('pop-create-grp-submit').onclick = async function() {
+            const gName = document.getElementById('pop-new-grp-name').value.trim();
+            const isPriv = document.getElementById('pop-new-grp-type').value === 'private';
+            if (!gName || !currentUser) { alert('গ্রুপের নাম লিখুন!'); return; }
+
+            const { data, error } = await supabaseClient.from('chat_groups').insert({ group_name: gName, created_by: currentUser.id, is_private: isPriv }).select().single();
+            if (!error && data) {
