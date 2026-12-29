@@ -3959,3 +3959,71 @@ saveNicknameToDB = async function(name) {
         await syncStrictFriendState();
     };
 })();
+// ফ্রেন্ড লিস্টে প্রতিটি বন্ধুর পাশে Unfriend বাটন যুক্ত করা
+(function addUnfriendOptionToFriendsList() {
+    window._unfriendUser = async function(friendId, friendName) {
+        if (!confirm('আপনি কি নিশ্চিতভাবে ' + friendName + '-কে Unfriend করতে চান?')) return;
+        if (!currentUser) return;
+
+        await supabaseClient.from('user_friends').delete().eq('user_id', currentUser.id).eq('friend_id', friendId);
+        await supabaseClient.from('user_friends').delete().eq('user_id', friendId).eq('friend_id', currentUser.id);
+
+        const row = document.getElementById('friend-row-' + friendId);
+        if (row) row.remove();
+
+        const { data: myRows } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+        const count = myRows ? myRows.length : 0;
+        const frndLbl = document.getElementById('fc-frnd-lbl');
+        if (frndLbl) frndLbl.innerText = '🤝 ফ্রেন্ডস (Friends) (' + count + ' জন)';
+
+        const titleEl = document.getElementById('social-modal-title');
+        if (titleEl) titleEl.innerText = '🤝 আপনার বন্ধু তালিকা (' + count + ' জন)';
+
+        alert('✅ ' + friendName + '-কে Unfriend করা হয়েছে।');
+    };
+
+    const frndCard = document.getElementById('fc-card-frnd');
+    if (!frndCard) return;
+
+    frndCard.onclick = async function(e) {
+        e.stopImmediatePropagation();
+        if (!currentUser) return;
+
+        const { data: myRows } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+        const friendIds = (myRows || []).map(r => r.friend_id).filter(id => id !== currentUser.id);
+
+        const modal = document.getElementById('social-hub-modal');
+        const title = document.getElementById('social-modal-title');
+        const body = document.getElementById('social-modal-body');
+        if (!modal || !title || !body) return;
+
+        title.innerText = '🤝 আপনার বন্ধু তালিকা (' + friendIds.length + ' জন)';
+        if (friendIds.length === 0) {
+            body.innerHTML = '<p class="text-center text-slate-400 py-4">এখনো কোনো বন্ধু নেই</p>';
+            modal.classList.remove('hidden');
+            return;
+        }
+
+        const { data: profs } = await supabaseClient.from('profiles').select('user_id, nickname, username, avatar_url').in('user_id', friendIds);
+        const pMap = {};
+        (profs || []).forEach(p => { pMap[p.user_id] = p; });
+
+        body.innerHTML = friendIds.map(fId => {
+            const p = pMap[fId] || { nickname: 'Friend #' + fId.slice(0, 5), username: fId.slice(0, 6) };
+            const sName = (p.nickname || 'Friend').replace(/'/g, '');
+            const av = p.avatar_url
+                ? '<img src="' + p.avatar_url + '" class="w-8 h-8 rounded-full object-cover">'
+                : '<div class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">👤</div>';
+
+            return '<div id="friend-row-' + fId + '" class="p-2.5 bg-slate-50 rounded-xl border flex justify-between items-center gap-2">' +
+                '<div class="flex items-center gap-2 overflow-hidden">' + av +
+                '<div class="overflow-hidden"><p class="font-bold text-slate-800 truncate">' + sName + '</p><p class="text-[10px] text-slate-400 truncate">@' + (p.username || fId.slice(0, 6)) + '</p></div></div>' +
+                '<div class="flex gap-1.5 shrink-0">' +
+                '<button type="button" onclick="document.getElementById(\'social-hub-modal\').classList.add(\'hidden\'); window._startDirectChat(\'' + fId + '\', \'' + sName + '\')" class="px-2.5 py-1 bg-pink-500 hover:bg-pink-600 text-white rounded-lg font-bold text-[11px] cursor-pointer">Message</button>' +
+                '<button type="button" onclick="window._unfriendUser(\'' + fId + '\', \'' + sName + '\')" class="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-600 border border-rose-200 rounded-lg font-bold text-[11px] cursor-pointer">Unfriend</button>' +
+                '</div></div>';
+        }).join('');
+
+        modal.classList.remove('hidden');
+    };
+})();
