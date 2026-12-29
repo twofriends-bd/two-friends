@@ -2050,3 +2050,70 @@ saveNicknameToDB = async function(name) {
             .subscribe();
     }, 1500);
 })();
+// হোম স্ক্রিনে মোট বন্ধু সংখ্যা (Friend Count) ও সব বন্ধুর তালিকা (My Friends List) দেখানো
+(function setupHomeFriendsList() {
+    const homeCenter = document.querySelector('#home-screen > div:first-child');
+    if (!homeCenter) return;
+
+    const friendsSection = document.createElement('div');
+    friendsSection.id = 'home-friends-section';
+    friendsSection.className = 'w-full max-w-xs pt-2 text-left';
+    friendsSection.innerHTML = '<div class="flex justify-between items-center mb-1">' +
+        '<span id="total-friends-count" class="text-xs font-bold text-emerald-700">🤝 আপনার বন্ধু (0 জন)</span>' +
+        '<button type="button" id="refresh-my-friends-btn" class="text-[11px] text-slate-500 hover:underline cursor-pointer">🔄 Refresh</button>' +
+        '</div>' +
+        '<div id="home-friends-list" class="max-h-32 overflow-y-auto space-y-1.5 border border-emerald-200 rounded-xl p-2 bg-emerald-50/40 text-xs">' +
+        '<p class="text-slate-400 text-center py-1">এখনো কোনো বন্ধু নেই</p>' +
+        '</div>';
+    homeCenter.appendChild(friendsSection);
+
+    async function loadMyHomeFriends() {
+        if (!currentUser) return;
+        const countEl = document.getElementById('total-friends-count');
+        const listEl = document.getElementById('home-friends-list');
+        if (!countEl || !listEl) return;
+
+        // আপনি যাদের অ্যাড করেছেন এবং যারা আপনাকে অ্যাড করেছে—সবার তালিকা আনা
+        const { data: sentRows } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+        const { data: recvRows } = await supabaseClient.from('user_friends').select('user_id').eq('friend_id', currentUser.id);
+
+        const friendIdsSet = new Set();
+        (sentRows || []).forEach(r => friendIdsSet.add(r.friend_id));
+        (recvRows || []).forEach(r => friendIdsSet.add(r.user_id));
+        friendIdsSet.delete(currentUser.id);
+
+        const friendIds = Array.from(friendIdsSet);
+        countEl.innerText = '🤝 আপনার বন্ধু (' + friendIds.length + ' জন)';
+
+        if (friendIds.length === 0) {
+            listEl.innerHTML = '<p class="text-slate-400 text-center py-1">এখনো কোনো বন্ধু নেই</p>';
+            return;
+        }
+
+        const { data: profiles } = await supabaseClient
+            .from('profiles')
+            .select('user_id, nickname, username, avatar_url')
+            .in('user_id', friendIds);
+
+        const profMap = {};
+        (profiles || []).forEach(p => { profMap[p.user_id] = p; });
+
+        listEl.innerHTML = friendIds.map(fId => {
+            const p = profMap[fId] || { nickname: 'Friend #' + fId.slice(0, 5), username: fId.slice(0, 6) };
+            const safeName = (p.nickname || 'Friend').replace(/'/g, '');
+            const av = p.avatar_url
+                ? '<img src="' + p.avatar_url + '" class="w-7 h-7 rounded-full object-cover shrink-0">'
+                : '<div class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">👤</div>';
+
+            return '<div class="p-1.5 bg-white rounded-lg border border-emerald-200 flex justify-between items-center gap-2">' +
+                '<div class="flex items-center gap-2 overflow-hidden">' + av +
+                '<div class="overflow-hidden"><p class="font-bold text-slate-700 truncate">' + safeName + '</p>' +
+                '<p class="text-[10px] text-slate-400 truncate">@' + (p.username || fId.slice(0, 6)) + '</p></div></div>' +
+                '<button type="button" onclick="window._startDirectChat(\'' + fId + '\', \'' + safeName + '\')" class="px-2.5 py-1 bg-pink-500 hover:bg-pink-600 text-white rounded-lg font-bold text-[10px] shrink-0 cursor-pointer">Message</button>' +
+                '</div>';
+        }).join('');
+    }
+
+    document.getElementById('refresh-my-friends-btn').onclick = loadMyHomeFriends;
+    setTimeout(loadMyHomeFriends, 1600);
+})();
