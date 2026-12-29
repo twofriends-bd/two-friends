@@ -2232,3 +2232,74 @@ saveNicknameToDB = async function(name) {
         alert('✅ ' + friendName + '-এর ইনবক্সে গ্রুপ ইনভাইট পাঠানো হয়েছে!');
     };
 })();
+// ১৮+ বয়স যাচাই ও ব্যবহারের শর্তাবলি (Terms & Conditions) পপ-আপ সিস্টেম
+(function setupTermsAndAgePopup() {
+    const termsModal = document.createElement('div');
+    termsModal.id = 'terms-policy-modal';
+    termsModal.className = 'hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50';
+    termsModal.innerHTML = '<div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl max-h-[88vh] flex flex-col border border-pink-200">' +
+        '<div class="border-b pb-2 flex justify-between items-center">' +
+        '<h3 class="font-extrabold text-sm text-pink-600">📜 ব্যবহারের শর্তাবলি ও ১৮+ নীতিমালা</h3>' +
+        '<span class="text-[10px] text-slate-400">হালনাগাদ: ডিসেম্বর ২০২৬</span>' +
+        '</div>' +
+        '<div class="overflow-y-auto space-y-2.5 text-xs text-slate-700 leading-relaxed pr-1 flex-1">' +
+        '<p><b>Two Friends (Live Stranger Chat)</b>-এ আপনাকে স্বাগতম। আমাদের ওয়েবসাইট ব্যবহার করার মাধ্যমে আপনি নিচের শর্তাবলিতে সম্মত হচ্ছেন:</p>' +
+        '<div class="p-2.5 bg-rose-50 border border-rose-200 rounded-xl">' +
+        '<p class="font-bold text-rose-700">১. বয়সসীমা (Age Restriction)</p>' +
+        '<p>• এই ওয়েবসাইটটি শুধুমাত্র <b>১৮ বছর বা তার বেশি বয়সীদের</b> জন্য। ১৮ বছরের কম বয়সী কারও জন্য এই প্ল্যাটফর্ম ব্যবহার করা সম্পূর্ণ নিষিদ্ধ।</p>' +
+        '</div>' +
+        '<div>' +
+        '<p class="font-bold text-slate-800">২. নিষিদ্ধ আচরণ (Strict Rules)</p>' +
+        '<p>লাইভ চ্যাট বা ভয়েস মেসেজে নিচের কাজগুলো করলে আপনার অ্যাকাউন্ট স্থায়ীভাবে নিষিদ্ধ (Ban) করা হবে:</p>' +
+        '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+        '<li>কোনো ধরনের অশ্লীলতা, যৌন হয়রানি বা আপত্তিকর ভয়েস/টেক্সট পাঠানো।</li>' +
+        '<li>কাউকে হুমকি দেওয়া, ব্ল্যাকমেইল করা বা গালিগালাজ করা।</li>' +
+        '<li>মিথ্যা তথ্য, গুজব বা বাংলাদেশের প্রচলিত আইনবিরোধী কোনো কিছু প্রচার করা।</li>' +
+        '<li>স্প্যামিং বা ক্ষতিকর কোনো লিংক শেয়ার করা।</li>' +
+        '</ul></div>' +
+        '<div>' +
+        '<p class="font-bold text-slate-800">৩. নিজ দায়িত্বে চ্যাট করুন (Safety & Disclaimer)</p>' +
+        '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+        '<li>অপরিচিত কাউকে আপনার ব্যক্তিগত তথ্য (ফোন নম্বর, ঠিকানা, পাসওয়ার্ড বা ছবি) দেবেন না।</li>' +
+        '<li>চ্যাটে ব্যবহারকারীরা যা লিখবেন বা বলবেন, তার সম্পূর্ণ আইনি দায়ভার ওই ব্যবহারকারীর নিজের। Two Friends কর্তৃপক্ষ এর জন্য দায়ী থাকবে না।</li>' +
+        '</ul></div>' +
+        '<div>' +
+        '<p class="font-bold text-slate-800">৪. মডারেশন ও অ্যাকাউন্ট বাতিল</p>' +
+        '<p class="text-slate-600">• কোনো ব্যবহারকারীর বিরুদ্ধে রিপোর্ট এলে বা নিয়ম ভঙ্গের প্রমাণ পেলে কর্তৃপক্ষ কোনো নোটিশ ছাড়াই অ্যাকাউন্ট বন্ধ বা আইপি ব্লক করার পূর্ণ অধিকার রাখে।</p>' +
+        '</div></div>' +
+        '<div class="pt-2 border-t flex gap-2">' +
+        '<button type="button" id="decline-terms-btn" class="px-3 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl cursor-pointer">১৮ বছরের কম (Exit)</button>' +
+        '<button type="button" id="accept-terms-btn" class="flex-1 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white text-xs font-bold py-2.5 rounded-xl shadow cursor-pointer">✅ আমি ১৮+ এবং শর্তাবলিতে সম্মত</button>' +
+        '</div></div>';
+    document.body.appendChild(termsModal);
+
+    // প্রথমবার ভিজিট করলে পপ-আপ দেখানো
+    if (!localStorage.getItem('tf_terms_accepted_2026')) {
+        termsModal.classList.remove('hidden');
+    }
+
+    document.getElementById('accept-terms-btn').onclick = function() {
+        localStorage.setItem('tf_terms_accepted_2026', 'true');
+        termsModal.classList.add('hidden');
+    };
+
+    document.getElementById('decline-terms-btn').onclick = function() {
+        alert('দুঃখিত, এই ওয়েবসাইটটি শুধুমাত্র ১৮ বছর বা তার বেশি বয়সীদের জন্য।');
+        window.location.href = 'https://google.com';
+    };
+
+    // হোম স্ক্রিনের নিচে "Terms & Rules" বাটন যুক্ত করা
+    const homeFooter = document.querySelector('#home-screen > div:last-child .flex');
+    if (homeFooter) {
+        const sep = document.createElement('span');
+        sep.className = 'text-slate-300';
+        sep.innerText = '|';
+        const termsLink = document.createElement('button');
+        termsLink.type = 'button';
+        termsLink.className = 'text-slate-500 font-bold hover:underline cursor-pointer';
+        termsLink.innerText = '📜 শর্তাবলি';
+        termsLink.onclick = () => termsModal.classList.remove('hidden');
+        homeFooter.appendChild(sep);
+        homeFooter.appendChild(termsLink);
+    }
+})();
