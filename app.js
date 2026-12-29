@@ -2565,3 +2565,100 @@ saveNicknameToDB = async function(name) {
         }
     }, true);
 })();
+// Public ও Private গ্রুপ সিস্টেম (Private গ্রুপ লিস্টে দেখাবে না, শুধু লিংক দিয়ে জয়েন করা যাবে)
+(function setupPublicPrivateGroups() {
+    const groupsBtn = document.getElementById('open-groups-btn');
+    if (!groupsBtn) return;
+
+    groupsBtn.onclick = async function() {
+        const modal = document.getElementById('social-hub-modal');
+        const title = document.getElementById('social-modal-title');
+        const body = document.getElementById('social-modal-body');
+        if (!modal || !title || !body) return;
+
+        title.innerText = '👥 Chat Groups (Public & Private)';
+        body.innerHTML = '<div class="space-y-2 bg-slate-50 p-2.5 rounded-xl border">' +
+            '<input id="new-group-name" type="text" maxlength="30" placeholder="নতুন গ্রুপের নাম লিখুন..." class="w-full px-3 py-2 border rounded-xl bg-white">' +
+            '<div class="flex items-center justify-between gap-2">' +
+            '<select id="new-group-privacy" class="px-2.5 py-2 border rounded-xl bg-white text-xs font-bold text-slate-700">' +
+            '<option value="public">🌐 Public (সবাই দেখবে)</option>' +
+            '<option value="private">🔒 Private (লিংক ছাড়া দেখাবে না)</option>' +
+            '</select>' +
+            '<button id="create-group-btn" class="flex-1 py-2 bg-pink-500 text-white font-bold rounded-xl cursor-pointer">+ Create</button>' +
+            '</div></div>' +
+            '<div class="flex gap-1.5 pt-1">' +
+            '<input id="private-join-link" type="text" placeholder="Private গ্রুপের ইনভাইট লিংক দিন..." class="flex-1 px-3 py-1.5 border rounded-xl text-xs">' +
+            '<button id="join-by-link-btn" class="px-3 py-1.5 bg-slate-700 text-white font-bold rounded-xl text-xs cursor-pointer">Join</button>' +
+            '</div>' +
+            '<div class="border-t pt-2"><p class="font-bold text-slate-600 mb-1.5">🌐 Public Groups (সবার জন্য উন্মুক্ত):</p><div id="groups-list-box" class="space-y-1.5"></div></div>';
+        modal.classList.remove('hidden');
+
+        async function loadPublicGroups() {
+            const gBox = document.getElementById('groups-list-box');
+            const { data } = await supabaseClient
+                .from('chat_groups')
+                .select('*')
+                .eq('is_private', false)
+                .order('created_at', { ascending: false })
+                .limit(20);
+
+            if (!data || data.length === 0) {
+                gBox.innerHTML = '<p class="text-slate-400">কোনো পাবলিক গ্রুপ নেই</p>';
+                return;
+            }
+            gBox.innerHTML = data.map(g => {
+                const safeName = (g.group_name || 'Group').replace(/'/g, '');
+                return '<div class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">' +
+                    '<span class="font-bold text-slate-700">🌐 ' + safeName + '</span>' +
+                    '<button onclick="window._joinGroupChat(\'' + g.id + '\', \'' + safeName + '\')" class="px-3 py-1 bg-pink-500 text-white rounded-lg font-bold text-[11px] cursor-pointer">Join</button>' +
+                    '</div>';
+            }).join('');
+        }
+
+        document.getElementById('create-group-btn').onclick = async function() {
+            const gName = document.getElementById('new-group-name').value.trim();
+            const isPriv = document.getElementById('new-group-privacy').value === 'private';
+            if (!gName || !currentUser) return;
+
+            const { data, error } = await supabaseClient
+                .from('chat_groups')
+                .insert({ group_name: gName, created_by: currentUser.id, is_private: isPriv })
+                .select()
+                .single();
+
+            if (!error && data) {
+                if (isPriv) {
+                    const invLink = window.location.origin + window.location.pathname + '?group=' + data.id;
+                    prompt('🔒 আপনার Private গ্রুপ তৈরি হয়েছে! নিচের লিংকটি কপি করে বন্ধুদের দিন (এটি পাবলিক লিস্টে দেখাবে না):', invLink);
+                }
+                window._joinGroupChat(data.id, data.group_name);
+            }
+        };
+
+        document.getElementById('join-by-link-btn').onclick = async function() {
+            const raw = document.getElementById('private-join-link').value.trim();
+            if (!raw) return;
+            const gId = raw.includes('group=') ? raw.split('group=')[1].split('&')[0] : raw;
+            const { data } = await supabaseClient.from('chat_groups').select('*').eq('id', gId).maybeSingle();
+            if (data) {
+                window._joinGroupChat(data.id, data.group_name);
+            } else {
+                alert('❌ ভুল গ্রুপ লিংক বা কোড!');
+            }
+        };
+
+        await loadPublicGroups();
+    };
+
+    // ইনভাইট লিংকে ক্লিক করে ঢুকলে সরাসরি প্রাইভেট গ্রুপে জয়েন করানো
+    setTimeout(async () => {
+        const params = new URLSearchParams(window.location.search);
+        const linkGroupId = params.get('group');
+        if (linkGroupId) {
+            const { data } = await supabaseClient.from('chat_groups').select('*').eq('id', linkGroupId).maybeSingle();
+            if (data && window._joinGroupChat) {
+                window._joinGroupChat(data.id, data.group_name);
+            }
+        }
+    }, 1000);
+})();
