@@ -1588,3 +1588,281 @@ getSmartBotReply = function(userMsg, bot) {
         }
     };
 })();
+// সোশ্যাল সিস্টেম: প্রোফাইল ফটো, @username, সার্চ, Add Friend, ডাইরেক্ট মেসেজ ও গ্রুপ চ্যাট
+(function setupSocialAndGroupFeatures() {
+    let myUsername = '';
+    let myAvatar = '';
+    let activeDirectFriend = null;
+    let activeGroup = null;
+    let socialSub = null;
+
+    const homeCenter = document.querySelector('#home-screen > div:first-child');
+    if (!homeCenter) return;
+
+    const navBar = document.createElement('div');
+    navBar.className = 'w-full max-w-xs grid grid-cols-3 gap-1.5 pt-2';
+    navBar.innerHTML = '<button type="button" id="open-profile-btn" class="py-2 px-2 bg-slate-100 hover:bg-pink-50 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700 cursor-pointer">👤 My Profile</button>' +
+        '<button type="button" id="open-search-btn" class="py-2 px-2 bg-slate-100 hover:bg-pink-50 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700 cursor-pointer">🔍 Find Friends</button>' +
+        '<button type="button" id="open-groups-btn" class="py-2 px-2 bg-slate-100 hover:bg-pink-50 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700 cursor-pointer">👥 Groups</button>';
+    homeCenter.insertBefore(navBar, homeCenter.lastElementChild);
+
+    const modal = document.createElement('div');
+    modal.id = 'social-hub-modal';
+    modal.className = 'hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50';
+    modal.innerHTML = '<div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl max-h-[85vh] flex flex-col">' +
+        '<div class="flex justify-between items-center border-b pb-2">' +
+        '<h3 id="social-modal-title" class="font-bold text-sm text-slate-800">Social Hub</h3>' +
+        '<button type="button" id="close-social-modal" class="text-slate-400 font-bold text-base cursor-pointer">✕</button>' +
+        '</div>' +
+        '<div id="social-modal-body" class="overflow-y-auto space-y-3 text-xs flex-1"></div>' +
+        '</div>';
+    document.body.appendChild(modal);
+
+    document.getElementById('close-social-modal').onclick = () => modal.classList.add('hidden');
+
+    async function fetchMySocialProfile() {
+        if (!currentUser) return;
+        const { data } = await supabaseClient.from('profiles').select('nickname, username, avatar_url').eq('user_id', currentUser.id).maybeSingle();
+        if (data) {
+            if (data.nickname) nickname = data.nickname;
+            myUsername = data.username || '';
+            myAvatar = data.avatar_url || '';
+        }
+    }
+
+    document.getElementById('open-profile-btn').onclick = async function() {
+        await fetchMySocialProfile();
+        document.getElementById('social-modal-title').innerText = '👤 My Profile & Photo';
+        const body = document.getElementById('social-modal-body');
+        const avatarPreview = myAvatar ? '<img src="' + myAvatar + '" class="w-16 h-16 rounded-full object-cover mx-auto border-2 border-pink-500">' : '<div class="w-16 h-16 rounded-full bg-pink-100 text-pink-500 flex items-center justify-center text-2xl mx-auto font-bold">👤</div>';
+
+        body.innerHTML = '<div class="text-center space-y-2">' +
+            avatarPreview +
+            '<label class="inline-block px-3 py-1 bg-pink-50 text-pink-600 border border-pink-200 rounded-lg font-bold cursor-pointer">📷 প্রোফাইল ফটো দিন<input type="file" id="avatar-file-input" accept="image/*" class="hidden"></label>' +
+            '</div>' +
+            '<div class="space-y-2">' +
+            '<label class="block font-bold text-slate-600">আপনার নাম (Display Name):</label>' +
+            '<input id="prof-nick-input" type="text" value="' + (nickname || '') + '" placeholder="আপনার নাম" class="w-full px-3 py-2 border rounded-xl">' +
+            '<label class="block font-bold text-slate-600">ইউনিক ইউজারনেম (@username):</label>' +
+            '<input id="prof-user-input" type="text" value="' + myUsername + '" placeholder="যেমন: rafiq24" class="w-full px-3 py-2 border rounded-xl">' +
+            '<p class="text-[11px] text-slate-400">আপনার User ID: ' + (currentUser ? currentUser.id.slice(0, 8) : '') + '</p>' +
+            '<button id="save-social-profile" class="w-full bg-pink-500 text-white font-bold py-2.5 rounded-xl cursor-pointer">💾 Save Profile</button>' +
+            '</div>';
+        modal.classList.remove('hidden');
+
+        document.getElementById('avatar-file-input').onchange = function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 120; canvas.height = 120;
+                    canvas.getContext('2d').drawImage(img, 0, 0, 120, 120);
+                    myAvatar = canvas.toDataURL('image/jpeg', 0.75);
+                    body.querySelector('img, div.rounded-full').outerHTML = '<img src="' + myAvatar + '" class="w-16 h-16 rounded-full object-cover mx-auto border-2 border-pink-500">';
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        document.getElementById('save-social-profile').onclick = async function() {
+            const newNick = document.getElementById('prof-nick-input').value.trim();
+            const newUser = document.getElementById('prof-user-input').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+            if (!newNick) { alert('নাম লিখুন!'); return; }
+
+            const { error } = await supabaseClient.from('profiles').upsert({
+                user_id: currentUser.id,
+                nickname: newNick,
+                username: newUser || null,
+                avatar_url: myAvatar || null,
+                updated_at: new Date().toISOString()
+            });
+
+            if (error) {
+                alert('❌ এই @username টি অন্য কেউ নিয়ে নিয়েছে, অন্য নাম দিন।');
+            } else {
+                nickname = newNick;
+                myUsername = newUser;
+                document.getElementById('user-badge').innerText = 'You: ' + nickname + (myUsername ? ' (@' + myUsername + ')' : '');
+                alert('✅ প্রোফাইল ও ফটো সেভ হয়েছে!');
+                modal.classList.add('hidden');
+            }
+        };
+    };
+    document.getElementById('open-search-btn').onclick = async function() {
+        document.getElementById('social-modal-title').innerText = '🔍 Find Friends & Direct Chat';
+        const body = document.getElementById('social-modal-body');
+        body.innerHTML = '<div class="flex gap-1.5">' +
+            '<input id="search-user-input" type="text" placeholder="নাম বা @username লিখুন..." class="flex-1 px-3 py-2 border rounded-xl">' +
+            '<button id="run-user-search" class="px-3 py-2 bg-pink-500 text-white font-bold rounded-xl cursor-pointer">Search</button>' +
+            '</div>' +
+            '<div id="search-results-box" class="space-y-2 pt-1"></div>' +
+            '<div class="border-t pt-2"><p class="font-bold text-slate-600 mb-1.5">🤝 আপনার ফ্রেন্ড লিস্ট (Friends):</p><div id="friends-list-box" class="space-y-1.5"></div></div>';
+        modal.classList.remove('hidden');
+
+        async function loadFriendsList() {
+            const fBox = document.getElementById('friends-list-box');
+            if (!currentUser) return;
+            const { data: rows } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+            if (!rows || rows.length === 0) {
+                fBox.innerHTML = '<p class="text-slate-400">এখনো কোনো বন্ধু যুক্ত করা হয়নি</p>';
+                return;
+            }
+            const ids = rows.map(r => r.friend_id);
+            const { data: profs } = await supabaseClient.from('profiles').select('user_id, nickname, username, avatar_url').in('user_id', ids);
+            fBox.innerHTML = (profs || []).map(p => renderUserCard(p, true)).join('');
+        }
+
+        function renderUserCard(p, isFriend) {
+            const av = p.avatar_url ? '<img src="' + p.avatar_url + '" class="w-8 h-8 rounded-full object-cover">' : '<div class="w-8 h-8 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center font-bold">👤</div>';
+            const addBtn = isFriend ? '' : '<button onclick="window._addFriendById(\'' + p.user_id + '\')" class="px-2 py-1 bg-emerald-500 text-white rounded-lg font-bold text-[10px]">+ Add</button>';
+            return '<div class="flex items-center justify-between p-2 bg-slate-50 rounded-xl border">' +
+                '<div class="flex items-center gap-2">' + av + '<div><p class="font-bold text-slate-700">' + (p.nickname || 'User') + '</p><p class="text-[10px] text-slate-400">@' + (p.username || p.user_id.slice(0, 6)) + '</p></div></div>' +
+                '<div class="flex gap-1">' + addBtn + '<button onclick="window._startDirectChat(\'' + p.user_id + '\', \'' + (p.nickname || 'Friend').replace(/'/g, '') + '\')" class="px-2.5 py-1 bg-pink-500 text-white rounded-lg font-bold text-[10px]">Message</button></div>' +
+                '</div>';
+        }
+
+        document.getElementById('run-user-search').onclick = async function() {
+            const q = document.getElementById('search-user-input').value.trim().replace(/^@/, '');
+            if (!q) return;
+            const resBox = document.getElementById('search-results-box');
+            resBox.innerHTML = '<p class="text-slate-400">খোঁজা হচ্ছে...</p>';
+            const { data } = await supabaseClient.from('profiles').select('user_id, nickname, username, avatar_url').or('username.ilike.%' + q + '%,nickname.ilike.%' + q + '%').limit(15);
+            const filtered = (data || []).filter(u => currentUser && u.user_id !== currentUser.id);
+            resBox.innerHTML = filtered.length ? filtered.map(u => renderUserCard(u, false)).join('') : '<p class="text-slate-400">কোনো একাউন্ট পাওয়া যায়নি</p>';
+        };
+
+        window._addFriendById = async function(fId) {
+            await supabaseClient.from('user_friends').upsert({ user_id: currentUser.id, friend_id: fId });
+            alert('✅ ফ্রেন্ড লিস্টে যুক্ত করা হয়েছে!');
+            loadFriendsList();
+        };
+
+        await loadFriendsList();
+    };
+
+    window._startDirectChat = async function(friendId, friendName) {
+        modal.classList.add('hidden');
+        isBotChat = false; currentRoomId = null; activeGroup = null;
+        activeDirectFriend = { id: friendId, name: friendName };
+        partnerIdGlobal = friendId; partnerNickname = friendName;
+
+        document.getElementById('partner-label').innerText = '💬 Direct: ' + friendName;
+        document.getElementById('ended-banner').classList.add('hidden');
+        document.getElementById('chat-form').classList.remove('hidden');
+        const box = document.getElementById('messages-box');
+        box.innerHTML = '<div class="text-center text-xs text-slate-500 my-2">🔒 Direct Private Chat with <b>' + friendName + '</b></div>';
+        showScreen('chat-screen');
+
+        const { data: oldMsgs } = await supabaseClient.from('direct_messages')
+            .select('*')
+            .or('and(sender_id.eq.' + currentUser.id + ',receiver_id.eq.' + friendId + '),and(sender_id.eq.' + friendId + ',receiver_id.eq.' + currentUser.id + ')')
+            .order('created_at', { ascending: true });
+        (oldMsgs || []).forEach(m => appendMessageUI({ user_id: m.sender_id, message: m.message, timestamp: new Date(m.created_at).getTime() }));
+
+        if (socialSub) supabaseClient.removeChannel(socialSub);
+        socialSub = supabaseClient.channel('dm-' + currentUser.id + '-' + friendId)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages' }, payload => {
+                const m = payload.new;
+                if ((m.sender_id === friendId && m.receiver_id === currentUser.id) || (m.sender_id === currentUser.id && m.receiver_id === friendId)) {
+                    appendMessageUI({ user_id: m.sender_id, message: m.message, timestamp: new Date(m.created_at).getTime() });
+                }
+            }).subscribe();
+    };
+
+    document.getElementById('open-groups-btn').onclick = async function() {
+        document.getElementById('social-modal-title').innerText = '👥 Chat Groups (গ্রুপ চ্যাট)';
+        const body = document.getElementById('social-modal-body');
+        body.innerHTML = '<div class="flex gap-1.5">' +
+            '<input id="new-group-name" type="text" maxlength="30" placeholder="নতুন গ্রুপের নাম লিখুন..." class="flex-1 px-3 py-2 border rounded-xl">' +
+            '<button id="create-group-btn" class="px-3 py-2 bg-pink-500 text-white font-bold rounded-xl cursor-pointer">+ Create</button>' +
+            '</div>' +
+            '<div class="border-t pt-2"><p class="font-bold text-slate-600 mb-1.5">🌐 সক্রিয় চ্যাট গ্রুপসমূহ (Join করুন):</p><div id="groups-list-box" class="space-y-1.5"></div></div>';
+        modal.classList.remove('hidden');
+
+        async function loadGroups() {
+            const gBox = document.getElementById('groups-list-box');
+            const { data } = await supabaseClient.from('chat_groups').select('*').order('created_at', { ascending: false }).limit(20);
+            if (!data || data.length === 0) {
+                gBox.innerHTML = '<p class="text-slate-400">এখনো কোনো গ্রুপ তৈরি হয়নি</p>';
+                return;
+            }
+            gBox.innerHTML = data.map(g => '<div class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">' +
+                '<span class="font-bold text-slate-700">👥 ' + g.group_name + '</span>' +
+                '<button onclick="window._joinGroupChat(\'' + g.id + '\', \'' + g.group_name.replace(/'/g, '') + '\')" class="px-3 py-1 bg-pink-500 text-white rounded-lg font-bold text-[11px]">Join Chat</button>' +
+                '</div>').join('');
+        }
+
+        document.getElementById('create-group-btn').onclick = async function() {
+            const gName = document.getElementById('new-group-name').value.trim();
+            if (!gName || !currentUser) return;
+            const { data, error } = await supabaseClient.from('chat_groups').insert({ group_name: gName, created_by: currentUser.id }).select().single();
+            if (!error && data) {
+                window._joinGroupChat(data.id, data.group_name);
+            }
+        };
+
+        await loadGroups();
+    };
+
+    window._joinGroupChat = async function(groupId, groupName) {
+        modal.classList.add('hidden');
+        isBotChat = false; currentRoomId = null; activeDirectFriend = null;
+        activeGroup = { id: groupId, name: groupName };
+
+        document.getElementById('partner-label').innerText = '👥 Group: ' + groupName;
+        document.getElementById('ended-banner').classList.add('hidden');
+        document.getElementById('chat-form').classList.remove('hidden');
+        const box = document.getElementById('messages-box');
+        box.innerHTML = '<div class="text-center text-xs text-slate-500 my-2">🎉 আপনি <b>' + groupName + '</b> গ্রুপে যুক্ত হয়েছেন!</div>';
+        showScreen('chat-screen');
+
+        const { data: gMsgs } = await supabaseClient.from('group_messages').select('*').eq('group_id', groupId).order('created_at', { ascending: true }).limit(50);
+        (gMsgs || []).forEach(m => {
+            partnerNickname = m.sender_name || 'Member';
+            appendMessageUI({ user_id: m.sender_id, message: m.message, timestamp: new Date(m.created_at).getTime() });
+        });
+
+        if (socialSub) supabaseClient.removeChannel(socialSub);
+        socialSub = supabaseClient.channel('group-' + groupId)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages', filter: 'group_id=eq.' + groupId }, payload => {
+                const m = payload.new;
+                partnerNickname = m.sender_name || 'Member';
+                appendMessageUI({ user_id: m.sender_id, message: m.message, timestamp: new Date(m.created_at).getTime() });
+            }).subscribe();
+    };
+
+    const origSendMsg = sendMessage;
+    sendMessage = async function(e) {
+        if (activeDirectFriend || activeGroup) {
+            e.preventDefault();
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+            if (!text) return;
+            const warn = containsLink(text);
+            if (warn) { alert('🚫 ' + warn); return; }
+            input.value = '';
+
+            if (activeDirectFriend) {
+                await supabaseClient.from('direct_messages').insert({
+                    sender_id: currentUser.id,
+                    receiver_id: activeDirectFriend.id,
+                    message: text
+                });
+            } else if (activeGroup) {
+                await supabaseClient.from('group_messages').insert({
+                    group_id: activeGroup.id,
+                    sender_id: currentUser.id,
+                    sender_name: nickname || 'Member',
+                    sender_avatar: myAvatar || null,
+                    message: text
+                });
+            }
+            return;
+        }
+        await origSendMsg(e);
+    };
+})();
