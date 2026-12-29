@@ -4027,3 +4027,185 @@ saveNicknameToDB = async function(name) {
         modal.classList.remove('hidden');
     };
 })();
+// স্থায়ী Friend Request (status='pending') ও Accepted Friend (status='accepted') সিস্টেম
+(function setupProperFriendStatusSystem() {
+    // ১. নতুন রিকোয়েস্ট পাঠালে status = 'pending' হিসেবে সেভ করা
+    window._addFriendById = async function(fId) {
+        if (!currentUser || fId === currentUser.id) return;
+
+        // আগে থেকেই বন্ধু বা পেন্ডিং রিকোয়েস্ট আছে কি না চেক করা
+        const { data: existing } = await supabaseClient
+            .from('user_friends')
+            .select('id, status')
+            .or('and(user_id.eq.' + currentUser.id + ',friend_id.eq.' + fId + '),and(user_id.eq.' + fId + ',friend_id.eq.' + currentUser.id + ')');
+
+        if (existing && existing.length > 0) {
+            const isAccepted = existing.some(r => r.status === 'accepted');
+            alert(isAccepted ? '✅ আপনারা ইতিমধ্যেই বন্ধু!' : '⏳ ইতিমধ্যেই ফ্রেন্ড রিকোয়েস্ট পাঠানো আছে!');
+            return;
+        }
+
+        await supabaseClient.from('user_friends').insert({
+            user_id: currentUser.id,
+            friend_id: fId,
+            status: 'pending'
+        });
+        alert('📨 ফ্রেন্ড রিকোয়েস্ট পাঠানো হয়েছে!');
+    };
+
+    // ২. শুধুমাত্র status = 'pending' রিকোয়েস্ট ও status = 'accepted' বন্ধু আলাদা করে আনা
+    async function fetchStrictStatusLists() {
+        if (!currentUser) return { pendingReqs: [], friendIds: [] };
+
+        // ক) পেন্ডিং রিকোয়েস্ট (যেগুলো আমাকে পাঠানো হয়েছে এবং এখনো pending আছে)
+        const { data: pendingRows } = await supabaseClient
+            .from('user_friends')
+            .select('id, user_id')
+            .eq('friend_id', currentUser.id)
+            .eq('status', 'pending');
+
+        // খ) স্থায়ী বন্ধু (যাদের status = 'accepted')
+        const { data: acceptedRows } = await supabaseClient
+            .from('user_friends')
+            .select('user_id, friend_id')
+            .eq('status', 'accepted')
+            .or('user_id.eq.' + currentUser.id + ',friend_id.eq.' + currentUser.id);
+
+        const friendSet = new Set();
+        (acceptedRows || []).forEach(r => {
+            const otherId = (r.user_id === currentUser.id) ? r.friend_id : r.user_id;
+            if (otherId && otherId !== currentUser.id) friendSet.add(otherId);
+        });
+
+        // ইতিমধ্যে বন্ধু হয়ে গেলে কোনো পুরনো pending রো থাকলে মুছে ফেলা
+        const cleanPending = [];
+        for (const req of (pendingRows || [])) {
+            if (friendSet.has(req.user_id)) {
+                await supabaseClient.from('user_friends').delete().eq('id', req.id);
+            } else {
+                cleanPending.push(req);
+            }
+        }
+
+        const reqLbl = document.getElementById('fc-req-lbl');
+        const frndLbl = document.getElementById('fc-frnd-lbl');
+        if (reqLbl) reqLbl.innerText = '🔔 ফ্রেন্ড রিকোয়েস্ট [ ' + cleanPending.length + ' ]';
+        if (frndLbl) frndLbl.innerText = '🤝 ফ্রেন্ডস (Friends) (' + friendSet.size + ' জন)';
+
+        return { pendingReqs: cleanPending, friendIds: Array.from(friendSet) };
+    }
+
+    // ৩. রিকোয়েস্ট Accept করলে status = 'accepted' আপডেট করা (ফলে রিকোয়েস্ট আর থাকবে না)
+    window._cleanAcceptFriend = async function(senderId, senderName) {
+        if (!currentUser) return;
+        await supabaseClient
+            .from('user_friends')
+            .update({ status: 'accepted' })
+            .eq('user_id', senderId)
+            .eq('friend_id', currentUser.id);
+
+        // অতিরিক্ত কোনো ডুপ্লিকেট pending রো থাকলে মুছে ফেলা
+        await supabaseClient
+            .from('user_friends')
+            .delete()
+            .eq('user_id', currentUser.id)
+            .eq('friend_id', senderId)
+            .eq('status', 'pending');
+
+        const row = document.getElementById('req-row-' + senderId);
+        if (row) row.remove();
+        alert('✅ ' + senderName + ' এখন আপনার স্থায়ী বন্ধু!');
+        await fetchStrictStatusLists();
+    };
+
+    // ৪. রিকোয়েস্ট Reject করলে শুধু pending রো ডিলিট করা (বন্ধু হলে ডিলিট করবে না)
+    window._cleanRejectFriend = async function(rowId, senderId) {
+        await supabaseClient.from('user_friends').delete().eq('id', rowId).eq('status', 'pending');
+        const row = document.getElementById('req-row-' + senderId);
+        if (row) row.remove();
+        await fetchStrictStatusLists();
+    };
+
+    // ৫. ফ্রেন্ড রিকোয়েস্ট কার্ড ক্লিক করলে শুধু pending রিকোয়েস্ট দেখানো
+    const reqCard = document.getElementById('fc-card-req');
+    if (reqCard) {
+        reqCard.onclick = async function(e) {
+            e.stopImmediatePropagation();
+            const { pendingReqs } = await fetchStrictStatusLists();
+            const modal = document.getElementById('social-hub-modal');
+            const title = document.getElementById('social-modal-title');
+            const body = document.getElementById('social-modal-body');
+            if (!modal || !title || !body) return;
+
+            title.innerText = '🔔 নতুন ফ্রেন্ড রিকোয়েস্ট (' + pendingReqs.length + ' টি)';
+            if (pendingReqs.length === 0) {
+                body.innerHTML = '<p class="text-center text-slate-400 py-4">কোনো নতুন ফ্রেন্ড রিকোয়েস্ট নেই</p>';
+                modal.classList.remove('hidden');
+                return;
+            }
+
+            const ids = pendingReqs.map(r => r.user_id);
+            const { data: profs } = await supabaseClient.from('profiles').select('user_id, nickname, username, avatar_url').in('user_id', ids);
+            const pMap = {};
+            (profs || []).forEach(p => { pMap[p.user_id] = p; });
+
+            body.innerHTML = pendingReqs.map(r => {
+                const p = pMap[r.user_id] || { nickname: 'User #' + r.user_id.slice(0, 5), username: r.user_id.slice(0, 6) };
+                const sName = (p.nickname || 'User').replace(/'/g, '');
+                const av = p.avatar_url ? '<img src="' + p.avatar_url + '" class="w-8 h-8 rounded-full object-cover">' : '<div class="w-8 h-8 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center font-bold">👤</div>';
+                return '<div id="req-row-' + r.user_id + '" class="p-2.5 bg-slate-50 rounded-xl border flex justify-between items-center gap-2">' +
+                    '<div class="flex items-center gap-2">' + av + '<div><p class="font-bold text-slate-800">' + sName + '</p><p class="text-[10px] text-slate-400">@' + (p.username || r.user_id.slice(0, 6)) + '</p></div></div>' +
+                    '<div class="flex gap-1">' +
+                    '<button type="button" onclick="window._cleanAcceptFriend(\'' + r.user_id + '\', \'' + sName + '\')" class="px-2.5 py-1 bg-emerald-500 text-white rounded-lg font-bold text-[11px] cursor-pointer">Accept</button>' +
+                    '<button type="button" onclick="window._cleanRejectFriend(' + r.id + ', \'' + r.user_id + '\')" class="px-2 py-1 bg-rose-100 text-rose-600 rounded-lg font-bold text-[11px] cursor-pointer">✕</button>' +
+                    '</div></div>';
+            }).join('');
+            modal.classList.remove('hidden');
+        };
+    }
+
+    // ৬. ফ্রেন্ডস কার্ড ক্লিক করলে শুধু accepted বন্ধু দেখানো
+    const frndCard = document.getElementById('fc-card-frnd');
+    if (frndCard) {
+        frndCard.onclick = async function(e) {
+            e.stopImmediatePropagation();
+            const { friendIds } = await fetchStrictStatusLists();
+            const modal = document.getElementById('social-hub-modal');
+            const title = document.getElementById('social-modal-title');
+            const body = document.getElementById('social-modal-body');
+            if (!modal || !title || !body) return;
+
+            title.innerText = '🤝 আপনার বন্ধু তালিকা (' + friendIds.length + ' জন)';
+            if (friendIds.length === 0) {
+                body.innerHTML = '<p class="text-center text-slate-400 py-4">এখনো কোনো বন্ধু নেই</p>';
+                modal.classList.remove('hidden');
+                return;
+            }
+
+            const { data: profs } = await supabaseClient.from('profiles').select('user_id, nickname, username, avatar_url').in('user_id', friendIds);
+            const pMap = {};
+            (profs || []).forEach(p => { pMap[p.user_id] = p; });
+
+            body.innerHTML = friendIds.map(fId => {
+                const p = pMap[fId] || { nickname: 'Friend #' + fId.slice(0, 5), username: fId.slice(0, 6) };
+                const sName = (p.nickname || 'Friend').replace(/'/g, '');
+                const av = p.avatar_url ? '<img src="' + p.avatar_url + '" class="w-8 h-8 rounded-full object-cover">' : '<div class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">👤</div>';
+                return '<div id="friend-row-' + fId + '" class="p-2.5 bg-slate-50 rounded-xl border flex justify-between items-center gap-2">' +
+                    '<div class="flex items-center gap-2 overflow-hidden">' + av +
+                    '<div class="overflow-hidden"><p class="font-bold text-slate-800 truncate">' + sName + '</p><p class="text-[10px] text-slate-400 truncate">@' + (p.username || fId.slice(0, 6)) + '</p></div></div>' +
+                    '<div class="flex gap-1.5 shrink-0">' +
+                    '<button type="button" onclick="document.getElementById(\'social-hub-modal\').classList.add(\'hidden\'); window._startDirectChat(\'' + fId + '\', \'' + sName + '\')" class="px-2.5 py-1 bg-pink-500 text-white rounded-lg font-bold text-[11px] cursor-pointer">Message</button>' +
+                    '<button type="button" onclick="window._unfriendUser(\'' + fId + '\', \'' + sName + '\')" class="px-2 py-1 bg-rose-100 text-rose-600 border border-rose-200 rounded-lg font-bold text-[11px] cursor-pointer">Unfriend</button>' +
+                    '</div></div>';
+            }).join('');
+            modal.classList.remove('hidden');
+        };
+    }
+
+    const waitAuth = setInterval(async () => {
+        if (currentUser) {
+            clearInterval(waitAuth);
+            await fetchStrictStatusLists();
+        }
+    }, 500);
+})();
