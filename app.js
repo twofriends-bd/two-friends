@@ -2485,26 +2485,75 @@ saveNicknameToDB = async function(name) {
     function renderTerms() {
         const d = termsContent[termsLang];
         document.getElementById('t-modal-title').innerText = d.title;
-// সর্বোচ্চ শক্তিশালী অশ্লীল শব্দ ও বাক্য ব্লকিং সিস্টেম (স্পেস ও বানান পরিবর্তনসহ)
+        document.getElementById('t-lang-toggle').innerText = d.toggleBtn;
+        document.getElementById('t-modal-body').innerHTML = d.body;
+        document.getElementById('t-exit-btn').innerText = d.exitBtn;
+        document.getElementById('t-agree-btn').innerText = d.agreeBtn;
+    }
+    renderTerms();
+
+    document.getElementById('t-lang-toggle').onclick = () => { termsLang = (termsLang === 'en') ? 'bn' : 'en'; renderTerms(); };
+    document.getElementById('t-agree-btn').onclick = () => { localStorage.setItem('tf_terms_accepted_2026', 'true'); tModal.classList.add('hidden'); };
+    document.getElementById('t-exit-btn').onclick = () => { window.location.href = 'https://google.com'; };
+
+    if (!localStorage.getItem('tf_terms_accepted_2026')) {
+        tModal.classList.remove('hidden');
+    }
+
+    const pModal = document.createElement('div');
+    pModal.className = 'hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50';
+    pModal.innerHTML = '<div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl max-h-[88vh] flex flex-col border border-emerald-200">' +
+        '<div class="border-b pb-2 flex justify-between items-center">' +
+        '<h3 id="p-modal-title" class="font-extrabold text-sm text-emerald-700"></h3>' +
+        '<button type="button" id="p-lang-toggle" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold cursor-pointer"></button>' +
+        '</div>' +
+        '<div id="p-modal-body" class="overflow-y-auto space-y-2.5 text-xs text-slate-700 leading-relaxed pr-1 flex-1"></div>' +
+        '<div class="pt-2 border-t">' +
+        '<button type="button" id="p-close-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl cursor-pointer"></button>' +
+        '</div></div>';
+    document.body.appendChild(pModal);
+
+    function renderPrivacy() {
+        const d = privacyContent[privacyLang];
+        document.getElementById('p-modal-title').innerText = d.title;
+        document.getElementById('p-lang-toggle').innerText = d.toggleBtn;
+        document.getElementById('p-modal-body').innerHTML = d.body;
+        document.getElementById('p-close-btn').innerText = d.closeBtn;
+    }
+    renderPrivacy();
+
+    document.getElementById('p-lang-toggle').onclick = () => { privacyLang = (privacyLang === 'en') ? 'bn' : 'en'; renderPrivacy(); };
+    document.getElementById('p-close-btn').onclick = () => pModal.classList.add('hidden');
+
+    const homeFooter = document.querySelector('#home-screen > div:last-child .flex');
+    if (homeFooter) {
+        homeFooter.innerHTML = '<span class="text-slate-400">Account:</span>' +
+            '<button onclick="openAuthScreen(\'signup\')" class="text-pink-600 font-bold hover:underline">Sign Up</button>' +
+            '<span class="text-slate-300">|</span>' +
+            '<button onclick="openAuthScreen(\'login\')" class="text-slate-600 font-bold hover:underline">Login</button>' +
+            '<span class="text-slate-300">|</span>' +
+            '<button type="button" id="footer-terms-btn" class="text-slate-500 font-bold hover:underline cursor-pointer">Terms</button>' +
+            '<span class="text-slate-300">|</span>' +
+            '<button type="button" id="footer-privacy-btn" class="text-emerald-700 font-bold hover:underline cursor-pointer">Privacy</button>';
+
+        document.getElementById('footer-terms-btn').onclick = () => { termsLang = 'en'; renderTerms(); tModal.classList.remove('hidden'); };
+        document.getElementById('footer-privacy-btn').onclick = () => { privacyLang = 'en'; renderPrivacy(); pModal.classList.remove('hidden'); };
+    }
+})();
+
 (function setupUltimateChatShield() {
     const blockedRegexList = [
-        // বাংলা অশ্লীল শব্দ ও বাক্যাংশের ইউনিকোড প্যাটার্ন
         /(\u09ac\u09be\u09b2|\u09ae\u09be\u09a6\u09be\u099a\u09c1\u09a6|\u09ae\u09be\u09a6\u09be\u09b0\u099a\u09cb\u09a6|\u0996\u09be\u09a8\u0995\u09bf|\u09ae\u09be\u0997\u09bf|\u09b6\u09be\u09b2\u09be|\u09aa\u09c1\u099f\u0995\u09bf|\u099c\u09be\u09b0\u099c|\u09a8\u09a1\u09bf|\u09a8\u099f\u09bf|\u099a\u09c1\u09a4\u09ae\u09be\u09b0\u09be\u09a8\u09bf|\u099a\u09c1\u09a6|\u099a\u09cb\u09a6|\u099a\u099f\u09bf|\u0997\u09b2\u09cd\u09aa\u0995\u09b0\u09bf|\u09b8\u09c7\u0995\u09cd\u09b8|\u09a8\u0997\u09cd\u09a8|\u09b9\u09be\u09b0\u09be\u09ae\u09bf|\u0995\u09c1\u09a4\u09cd\u09a4\u09be)/i,
-        // বাংলিশ ও ইংরেজি অশ্লীল শব্দ এবং বানান পরিবর্তিত রূপ
         /(bal|madachud|madarchod|khanki|magi|shala|putki|jaroj|nodi|noti|chutmarani|chud|chod|choti|chotigolpo|sex|nude|porn|xxx|fuck|bitch|harami|bokachoda|banchod|randi)/i
     ];
 
     function checkAbusiveContent(rawText) {
         if (!rawText) return false;
-        // সব ফাঁকা জায়গা (space), কার (া, ি, ী, ু, ূ, ে, ো) আলাদা থাকলে ও চিহ্ন মুছে একসাথে জোড়া লাগানো
         const noSpace = rawText.toLowerCase().replace(/[\s\.\-\_\*\,\!\?\@\#\$\%\^\&\(\)\+\=\/\\\|\~\`\'\"]+/g, '');
-        // একই অক্ষর একাধিকবার থাকলে একটিতে রূপান্তর
         const singleChar = noSpace.replace(/(.)\1+/g, '$1');
-
         return blockedRegexList.some(rx => rx.test(noSpace) || rx.test(singleChar));
     }
 
-    // মেসেজ বক্সে টাইপ করে Enter বা Send চাপার আগেই আটকে দেওয়া
     document.addEventListener('submit', function(e) {
         if (e.target && e.target.id === 'chat-form') {
             const input = document.getElementById('message-input');
