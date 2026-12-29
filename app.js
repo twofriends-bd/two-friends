@@ -1904,3 +1904,35 @@ getSmartBotReply = function(userMsg, bot) {
         }
     }, true);
 })();
+// Gmail দিয়ে Sign Up করার সাথে সাথেই অটোমেটিক ইউনিক @username তৈরি ও সেভ করা
+const origSaveNicknameToDB = saveNicknameToDB;
+saveNicknameToDB = async function(name) {
+    if (!currentUser || !name) return;
+
+    const { data: existing } = await supabaseClient
+        .from('profiles')
+        .select('username')
+        .eq('user_id', currentUser.id)
+        .maybeSingle();
+
+    let finalUsername = existing ? existing.username : null;
+
+    if (!finalUsername) {
+        const basePart = (currentUser.email ? currentUser.email.split('@')[0] : name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '')
+            .slice(0, 12) || 'user';
+        const randomDigits = Math.floor(100 + Math.random() * 900);
+        finalUsername = basePart + randomDigits;
+    }
+
+    await supabaseClient.from('profiles').upsert({
+        user_id: currentUser.id,
+        nickname: name,
+        username: finalUsername,
+        updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+
+    const badge = document.getElementById('user-badge');
+    if (badge) badge.innerText = 'You: ' + name + ' (@' + finalUsername + ')';
+};
