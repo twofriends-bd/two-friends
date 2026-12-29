@@ -2117,3 +2117,118 @@ saveNicknameToDB = async function(name) {
     document.getElementById('refresh-my-friends-btn').onclick = loadMyHomeFriends;
     setTimeout(loadMyHomeFriends, 1600);
 })();
+// গ্রুপ অ্যাডমিন সিস্টেম: Edit Group, Delete Group এবং Invite Friends
+(function setupGroupAdminControls() {
+    let currentGroupAdminId = null;
+    let currentGroupId = null;
+    let currentGroupName = '';
+
+    // ১. গ্রুপ চ্যাটে জয়েন করলে অ্যাডমিন চেক করা ও উপরে "⚙️ Admin" বাটন দেখানো
+    const origJoinGroup = window._joinGroupChat;
+    window._joinGroupChat = async function(groupId, groupName) {
+        currentGroupId = groupId;
+        currentGroupName = groupName;
+        await origJoinGroup(groupId, groupName);
+
+        const oldAdminBtn = document.getElementById('group-admin-btn');
+        if (oldAdminBtn) oldAdminBtn.remove();
+
+        const { data: grp } = await supabaseClient
+            .from('chat_groups')
+            .select('created_by, group_name')
+            .eq('id', groupId)
+            .maybeSingle();
+
+        if (grp && currentUser && grp.created_by === currentUser.id) {
+            currentGroupAdminId = grp.created_by;
+            const headerRight = document.querySelector('#chat-screen > div:first-child > div:last-child');
+            if (headerRight) {
+                const adminBtn = document.createElement('button');
+                adminBtn.id = 'group-admin-btn';
+                adminBtn.type = 'button';
+                adminBtn.className = 'px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-bold cursor-pointer';
+                adminBtn.innerText = '⚙️ Admin';
+                adminBtn.onclick = openGroupAdminPanel;
+                headerRight.insertBefore(adminBtn, headerRight.firstChild);
+            }
+        }
+    };
+
+    // ২. অ্যাডমিন কন্ট্রোল পপ-আপ (Edit, Invite, Delete)
+    async function openGroupAdminPanel() {
+        const modal = document.getElementById('social-hub-modal');
+        const title = document.getElementById('social-modal-title');
+        const body = document.getElementById('social-modal-body');
+        if (!modal || !title || !body) return;
+
+        title.innerText = '⚙️ Group Admin Panel';
+        body.innerHTML = '<div class="space-y-2 border-b pb-3">' +
+            '<label class="block font-bold text-slate-700">✏️ গ্রুপের নাম পরিবর্তন করুন (Edit Name):</label>' +
+            '<div class="flex gap-1.5">' +
+            '<input id="edit-group-name-input" type="text" value="' + currentGroupName + '" class="flex-1 px-3 py-2 border rounded-xl">' +
+            '<button id="save-group-name-btn" class="px-3 py-2 bg-emerald-500 text-white font-bold rounded-xl cursor-pointer">Save</button>' +
+            '</div></div>' +
+            '<div class="space-y-2 border-b pb-3">' +
+            '<p class="font-bold text-slate-700">📨 বন্ধুদের ইনভাইট পাঠান (Invite Friends):</p>' +
+            '<div id="admin-invite-list" class="max-h-32 overflow-y-auto space-y-1.5"><p class="text-slate-400">বন্ধু লোড হচ্ছে...</p></div>' +
+            '</div>' +
+            '<div class="pt-1">' +
+            '<button id="delete-entire-group-btn" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl cursor-pointer">🗑️ Delete Group (গ্রুপ ডিলিট করুন)</button>' +
+            '</div>';
+        modal.classList.remove('hidden');
+
+        // ক) গ্রুপের নাম এডিট করা
+        document.getElementById('save-group-name-btn').onclick = async function() {
+            const updatedName = document.getElementById('edit-group-name-input').value.trim();
+            if (!updatedName) return;
+            const { error } = await supabaseClient
+                .from('chat_groups')
+                .update({ group_name: updatedName })
+                .eq('id', currentGroupId);
+            if (!error) {
+                currentGroupName = updatedName;
+                document.getElementById('partner-label').innerText = '👥 Group: ' + updatedName;
+                alert('✅ গ্রুপের নাম পরিবর্তন হয়েছে!');
+            }
+        };
+
+        // খ) ফ্রেন্ড লিস্ট থেকে ইনভাইট পাঠানো
+        const invBox = document.getElementById('admin-invite-list');
+        const { data: fRows } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+        if (!fRows || fRows.length === 0) {
+            invBox.innerHTML = '<p class="text-slate-400">ইনভাইট করার মতো কোনো বন্ধু নেই</p>';
+        } else {
+            const fIds = fRows.map(r => r.friend_id);
+            const { data: profs } = await supabaseClient.from('profiles').select('user_id, nickname, username').in('user_id', fIds);
+            invBox.innerHTML = (profs || []).map(p => {
+                const fName = (p.nickname || 'Friend').replace(/'/g, '');
+                return '<div class="flex justify-between items-center p-2 bg-slate-50 rounded-lg border">' +
+                    '<span>👤 ' + fName + ' (@' + (p.username || p.user_id.slice(0, 5)) + ')</span>' +
+                    '<button type="button" onclick="window._sendGroupInvite(\'' + p.user_id + '\', \'' + fName + '\')" class="px-2.5 py-1 bg-pink-500 text-white rounded font-bold text-[10px] cursor-pointer">Invite</button>' +
+                    '</div>';
+            }).join('');
+        }
+
+        // গ) পুরো গ্রুপ ডিলিট করা
+        document.getElementById('delete-entire-group-btn').onclick = async function() {
+            if (!confirm('আপনি কি নিশ্চিতভাবে "' + currentGroupName + '" গ্রুপটি ডিলিট করতে চান?')) return;
+            await supabaseClient.from('group_messages').delete().eq('group_id', currentGroupId);
+            await supabaseClient.from('chat_groups').delete().eq('id', currentGroupId);
+            modal.classList.add('hidden');
+            const adminBtn = document.getElementById('group-admin-btn');
+            if (adminBtn) adminBtn.remove();
+            alert('🗑️ গ্রুপটি ডিলিট করা হয়েছে!');
+            showScreen('home-screen');
+        };
+    }
+
+    // ইনভাইট মেসেজ পাঠানো (বন্ধুর ইনবক্সে যাবে)
+    window._sendGroupInvite = async function(friendId, friendName) {
+        await supabaseClient.from('direct_messages').insert({
+            sender_id: currentUser.id,
+            receiver_id: friendId,
+            message: '📨 Group Invite: আপনাকে "' + currentGroupName + '" গ্রুপে ইনভাইট করা হয়েছে! হোমের Groups বাটনে গিয়ে জয়েন করুন।'
+        });
+        alert('✅ ' + friendName + '-এর ইনবক্সে গ্রুপ ইনভাইট পাঠানো হয়েছে!');
+    };
+})();
