@@ -2759,3 +2759,135 @@ saveNicknameToDB = async function(name) {
         }
     }, 1000);
 })();
+// পূর্ণাঙ্গ My Profile Information (দেখা ও পরিবর্তন/Change করার সিস্টেম)
+(function setupDetailedProfileManager() {
+    const profileBtn = document.getElementById('open-profile-btn');
+    if (!profileBtn) return;
+
+    profileBtn.onclick = async function() {
+        const modal = document.getElementById('social-hub-modal');
+        const title = document.getElementById('social-modal-title');
+        const body = document.getElementById('social-modal-body');
+        if (!modal || !title || !body || !currentUser) return;
+
+        title.innerText = '👤 My Profile Information';
+        body.innerHTML = '<p class="text-center text-slate-400 py-4">প্রোফাইল তথ্য লোড হচ্ছে...</p>';
+        modal.classList.remove('hidden');
+
+        const { data: prof } = await supabaseClient
+            .from('profiles')
+            .select('*')
+            .eq('user_id', currentUser.id)
+            .maybeSingle();
+
+        const pName = (prof && prof.nickname) ? prof.nickname : (nickname || 'Anonymous');
+        const pUser = (prof && prof.username) ? prof.username : '';
+        const pBio = (prof && prof.bio) ? prof.bio : 'এখনো কোনো বায়ো দেওয়া হয়নি';
+        const pDist = (prof && prof.district) ? prof.district : 'উল্লেখ করা হয়নি';
+        let pAvatar = (prof && prof.avatar_url) ? prof.avatar_url : '';
+        const pEmail = currentUser.email || 'Guest Account (ইমেইল যুক্ত নেই)';
+        const pShortId = currentUser.id.slice(0, 10).toUpperCase();
+
+        function renderViewMode() {
+            const avHtml = pAvatar
+                ? '<img src="' + pAvatar + '" class="w-20 h-20 rounded-full object-cover mx-auto border-2 border-pink-500 shadow">'
+                : '<div class="w-20 h-20 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center text-3xl mx-auto font-bold border-2 border-pink-300">👤</div>';
+
+            body.innerHTML = '<div class="text-center space-y-1.5 pb-2 border-b">' +
+                avHtml +
+                '<h4 class="font-extrabold text-base text-slate-800">' + pName + '</h4>' +
+                '<p class="text-xs font-bold text-pink-600">@' + (pUser || 'username_not_set') + '</p>' +
+                '</div>' +
+                '<div class="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">' +
+                '<div class="flex justify-between"><span class="text-slate-500 font-semibold">🆔 User ID:</span><span class="font-mono font-bold text-slate-700">' + pShortId + '</span></div>' +
+                '<div class="flex justify-between"><span class="text-slate-500 font-semibold">📧 Email:</span><span class="font-bold text-slate-700 truncate max-w-[170px]">' + pEmail + '</span></div>' +
+                '<div class="flex justify-between"><span class="text-slate-500 font-semibold">📍 District:</span><span class="font-bold text-slate-700">' + pDist + '</span></div>' +
+                '<div class="pt-1 border-t"><span class="text-slate-500 font-semibold block mb-0.5">📝 Bio:</span><p class="text-slate-700 italic">' + pBio + '</p></div>' +
+                '</div>' +
+                '<button type="button" id="switch-to-edit-profile" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-2.5 rounded-xl shadow cursor-pointer">✏️ Change / Edit Profile Info</button>';
+
+            document.getElementById('switch-to-edit-profile').onclick = renderEditMode;
+        }
+
+        function renderEditMode() {
+            const avHtml = pAvatar
+                ? '<img id="edit-av-preview" src="' + pAvatar + '" class="w-16 h-16 rounded-full object-cover mx-auto border-2 border-pink-500">'
+                : '<div id="edit-av-preview" class="w-16 h-16 rounded-full bg-pink-100 text-pink-600 flex items-center justify-center text-2xl mx-auto font-bold">👤</div>';
+
+            body.innerHTML = '<div class="text-center space-y-1.5">' +
+                avHtml +
+                '<label class="inline-block px-3 py-1 bg-pink-50 text-pink-600 border border-pink-200 rounded-lg font-bold cursor-pointer">📷 Change Photo<input type="file" id="change-av-file" accept="image/*" class="hidden"></label>' +
+                '</div>' +
+                '<div class="space-y-2">' +
+                '<div><label class="font-bold text-slate-600">Name (নাম):</label><input id="chg-name" type="text" value="' + pName + '" class="w-full px-3 py-2 border rounded-xl mt-0.5"></div>' +
+                '<div><label class="font-bold text-slate-600">Username (@username):</label><input id="chg-user" type="text" value="' + pUser + '" placeholder="যেমন: rakib24" class="w-full px-3 py-2 border rounded-xl mt-0.5"></div>' +
+                '<div><label class="font-bold text-slate-600">District (জেলা):</label><input id="chg-dist" type="text" value="' + (pDist === 'উল্লেখ করা হয়নি' ? '' : pDist) + '" placeholder="যেমন: ঢাকা, ময়মনসিংহ" class="w-full px-3 py-2 border rounded-xl mt-0.5"></div>' +
+                '<div><label class="font-bold text-slate-600">Bio (নিজের সম্পর্কে):</label><input id="chg-bio" type="text" maxlength="80" value="' + (pBio === 'এখনো কোনো বায়ো দেওয়া হয়নি' ? '' : pBio) + '" placeholder="সংক্ষেপে কিছু লিখুন..." class="w-full px-3 py-2 border rounded-xl mt-0.5"></div>' +
+                (currentUser.email ? '<div><label class="font-bold text-slate-600">New Password (পরিবর্তন করতে চাইলে):</label><input id="chg-pass" type="password" minlength="6" placeholder="নতুন পাসওয়ার্ড (না বদলালে খালি রাখুন)" class="w-full px-3 py-2 border rounded-xl mt-0.5"></div>' : '') +
+                '<div class="flex gap-2 pt-1">' +
+                '<button type="button" id="cancel-edit-prof" class="px-4 py-2.5 bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer">Cancel</button>' +
+                '<button type="button" id="save-chg-prof" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl cursor-pointer">💾 Save Changes</button>' +
+                '</div></div>';
+
+            document.getElementById('cancel-edit-prof').onclick = renderViewMode;
+
+            document.getElementById('change-av-file').onchange = function(ev) {
+                const f = ev.target.files[0];
+                if (!f) return;
+                const r = new FileReader();
+                r.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const c = document.createElement('canvas');
+                        c.width = 120; c.height = 120;
+                        c.getContext('2d').drawImage(img, 0, 0, 120, 120);
+                        pAvatar = c.toDataURL('image/jpeg', 0.75);
+                        const prev = document.getElementById('edit-av-preview');
+                        if (prev) prev.outerHTML = '<img id="edit-av-preview" src="' + pAvatar + '" class="w-16 h-16 rounded-full object-cover mx-auto border-2 border-pink-500">';
+                    };
+                    img.src = e.target.result;
+                };
+                r.readAsDataURL(f);
+            };
+
+            document.getElementById('save-chg-prof').onclick = async function() {
+                const newN = document.getElementById('chg-name').value.trim();
+                const newU = document.getElementById('chg-user').value.trim().replace(/^@+/, '').toLowerCase().replace(/[^a-z0-9_]/g, '');
+                const newD = document.getElementById('chg-dist').value.trim();
+                const newB = document.getElementById('chg-bio').value.trim();
+                const passEl = document.getElementById('chg-pass');
+                const newP = passEl ? passEl.value.trim() : '';
+
+                if (!newN) { alert('নাম খালি রাখা যাবে না!'); return; }
+
+                const { error } = await supabaseClient.from('profiles').upsert({
+                    user_id: currentUser.id,
+                    nickname: newN,
+                    username: newU || null,
+                    district: newD || null,
+                    bio: newB || null,
+                    avatar_url: pAvatar || null,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id' });
+
+                if (error) {
+                    alert(error.code === '23505' ? '❌ এই @username টি অন্য কেউ নিয়ে নিয়েছে!' : '❌ সমস্যা হয়েছে: ' + error.message);
+                    return;
+                }
+
+                if (newP) {
+                    if (newP.length < 6) { alert('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে!'); return; }
+                    const { error: pErr } = await supabaseClient.auth.updateUser({ password: newP });
+                    if (pErr) { alert('⚠️ প্রোফাইল সেভ হয়েছে, কিন্তু পাসওয়ার্ড বদলায়নি: ' + pErr.message); }
+                }
+
+                nickname = newN;
+                document.getElementById('user-badge').innerText = 'You: ' + nickname + (newU ? ' (@' + newU + ')' : '');
+                alert('✅ আপনার প্রোফাইল তথ্য সফলভাবে আপডেট হয়েছে!');
+                modal.classList.add('hidden');
+            };
+        }
+
+        renderViewMode();
+    };
+})();
