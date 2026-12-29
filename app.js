@@ -2485,3 +2485,35 @@ saveNicknameToDB = async function(name) {
     function renderTerms() {
         const d = termsContent[termsLang];
         document.getElementById('t-modal-title').innerText = d.title;
+// সর্বোচ্চ শক্তিশালী অশ্লীল শব্দ ও বাক্য ব্লকিং সিস্টেম (স্পেস ও বানান পরিবর্তনসহ)
+(function setupUltimateChatShield() {
+    const blockedRegexList = [
+        // বাংলা অশ্লীল শব্দ ও বাক্যাংশের ইউনিকোড প্যাটার্ন
+        /(\u09ac\u09be\u09b2|\u09ae\u09be\u09a6\u09be\u099a\u09c1\u09a6|\u09ae\u09be\u09a6\u09be\u09b0\u099a\u09cb\u09a6|\u0996\u09be\u09a8\u0995\u09bf|\u09ae\u09be\u0997\u09bf|\u09b6\u09be\u09b2\u09be|\u09aa\u09c1\u099f\u0995\u09bf|\u099c\u09be\u09b0\u099c|\u09a8\u09a1\u09bf|\u09a8\u099f\u09bf|\u099a\u09c1\u09a4\u09ae\u09be\u09b0\u09be\u09a8\u09bf|\u099a\u09c1\u09a6|\u099a\u09cb\u09a6|\u099a\u099f\u09bf|\u0997\u09b2\u09cd\u09aa\u0995\u09b0\u09bf|\u09b8\u09c7\u0995\u09cd\u09b8|\u09a8\u0997\u09cd\u09a8|\u09b9\u09be\u09b0\u09be\u09ae\u09bf|\u0995\u09c1\u09a4\u09cd\u09a4\u09be)/i,
+        // বাংলিশ ও ইংরেজি অশ্লীল শব্দ এবং বানান পরিবর্তিত রূপ
+        /(bal|madachud|madarchod|khanki|magi|shala|putki|jaroj|nodi|noti|chutmarani|chud|chod|choti|chotigolpo|sex|nude|porn|xxx|fuck|bitch|harami|bokachoda|banchod|randi)/i
+    ];
+
+    function checkAbusiveContent(rawText) {
+        if (!rawText) return false;
+        // সব ফাঁকা জায়গা (space), কার (া, ি, ী, ু, ূ, ে, ো) আলাদা থাকলে ও চিহ্ন মুছে একসাথে জোড়া লাগানো
+        const noSpace = rawText.toLowerCase().replace(/[\s\.\-\_\*\,\!\?\@\#\$\%\^\&\(\)\+\=\/\\\|\~\`\'\"]+/g, '');
+        // একই অক্ষর একাধিকবার থাকলে একটিতে রূপান্তর
+        const singleChar = noSpace.replace(/(.)\1+/g, '$1');
+
+        return blockedRegexList.some(rx => rx.test(noSpace) || rx.test(singleChar));
+    }
+
+    // মেসেজ বক্সে টাইপ করে Enter বা Send চাপার আগেই আটকে দেওয়া
+    document.addEventListener('submit', function(e) {
+        if (e.target && e.target.id === 'chat-form') {
+            const input = document.getElementById('message-input');
+            if (input && checkAbusiveContent(input.value)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                alert('🚫 সতর্কবার্তা: এই মেসেজটি পাঠানো সম্ভব নয়! চ্যাটে কোনো প্রকার গালিগালাজ বা অশ্লীল কথা লেখা নিষিদ্ধ।');
+                input.value = '';
+            }
+        }
+    }, true);
+})();
