@@ -2553,7 +2553,6 @@ saveNicknameToDB = async function(name) {
         const singleChar = noSpace.replace(/(.)\1+/g, '$1');
         return blockedRegexList.some(rx => rx.test(noSpace) || rx.test(singleChar));
     }
-
     document.addEventListener('submit', function(e) {
         if (e.target && e.target.id === 'chat-form') {
             const input = document.getElementById('message-input');
@@ -2563,6 +2562,6 @@ saveNicknameToDB = async function(name) {
                 alert('🚫 সতর্কবার্তা: এই মেসেজটি পাঠানো সম্ভব নয়! চ্যাটে কোনো প্রকার গালিগালাজ বা অশ্লীল কথা লেখা নিষিদ্ধ।');
                 input.value = '';
             }
-
+        }
     }, true);
 })();
