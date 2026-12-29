@@ -3136,3 +3136,92 @@ saveNicknameToDB = async function(name) {
 
         document.getElementById('pop-create-grp-submit').onclick = async function() {
             const gName = document.getElementById('pop-new-grp-name').value.trim();
+            const isPriv = document.getElementById('pop-new-grp-type').value === 'private';
+            if (!gName || !currentUser) { alert('গ্রুপের নাম লিখুন!'); return; }
+
+            const { data, error } = await supabaseClient
+                .from('chat_groups')
+                .insert({ group_name: gName, created_by: currentUser.id, is_private: isPriv })
+                .select()
+                .single();
+
+            if (!error && data) {
+                popOverlay.classList.add('hidden');
+                if (isPriv) {
+                    const link = window.location.origin + window.location.pathname + '?group=' + data.id;
+                    prompt('🔒 Private গ্রুপ তৈরি হয়েছে! এই গোপন লিংকটি বন্ধুদের দিন:', link);
+                }
+                if (window._joinGroupChat) window._joinGroupChat(data.id, data.group_name);
+            }
+        };
+    }
+
+    // ঙ) গ্রুপে যুক্ত হোন (Join Group) পপ-আপ
+    async function showJoinGroupPopup() {
+        openPopup('👥 গ্রুপে যুক্ত হোন (Join Group)', '<p class="text-center text-slate-400 py-4">গ্রুপ খোঁজা হচ্ছে...</p>');
+        const { data } = await supabaseClient.from('chat_groups').select('*').eq('is_private', false).order('created_at', { ascending: false }).limit(20);
+        const body = document.getElementById('tf-pop-body');
+
+        const listHtml = (data && data.length)
+            ? data.map(g => {
+                const sName = (g.group_name || 'Group').replace(/'/g, '');
+                return '<div class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border">' +
+                    '<span class="font-bold text-slate-700">🌐 ' + sName + '</span>' +
+                    '<button onclick="document.getElementById(\'tf-unified-popup\').classList.add(\'hidden\'); window._joinGroupChat(\'' + g.id + '\', \'' + sName + '\')" class="px-3 py-1 bg-pink-500 text-white rounded-lg font-bold text-[11px] cursor-pointer">Join</button>' +
+                    '</div>';
+            }).join('')
+            : '<p class="text-center text-slate-400 py-2">কোনো পাবলিক গ্রুপ নেই</p>';
+
+        body.innerHTML = '<div class="flex gap-1.5 pb-2 border-b">' +
+            '<input id="pop-priv-link" type="text" placeholder="Private গ্রুপের ইনভাইট লিংক দিন..." class="flex-1 px-3 py-1.5 border rounded-xl text-xs">' +
+            '<button id="pop-priv-join-btn" class="px-3 py-1.5 bg-slate-700 text-white font-bold rounded-xl text-xs cursor-pointer">Join</button>' +
+            '</div>' +
+            '<div class="space-y-1.5 pt-1">' + listHtml + '</div>';
+
+        document.getElementById('pop-priv-join-btn').onclick = async function() {
+            const raw = document.getElementById('pop-priv-link').value.trim();
+            if (!raw) return;
+            const gId = raw.includes('group=') ? raw.split('group=')[1].split('&')[0] : raw;
+            const { data: grp } = await supabaseClient.from('chat_groups').select('*').eq('id', gId).maybeSingle();
+            if (grp) {
+                popOverlay.classList.add('hidden');
+                if (window._joinGroupChat) window._joinGroupChat(grp.id, grp.group_name);
+            } else {
+                alert('❌ ভুল গ্রুপ লিংক!');
+            }
+        };
+    }
+
+    // ৩. কার্ডের ভেতরের সংখ্যাগুলো লাইভ আপডেট করা
+    async function updateLiveDashboardCounts() {
+        if (!currentUser) return;
+        const { data: reqs } = await supabaseClient.from('user_friends').select('id').eq('friend_id', currentUser.id);
+        const { data: sent } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+
+        const reqCount = reqs ? reqs.length : 0;
+        const fSet = new Set();
+        (reqs || []).forEach(r => fSet.add(r.id));
+        (sent || []).forEach(r => fSet.add(r.friend_id));
+
+        document.querySelectorAll('#home-screen span, #home-screen p, #home-screen div').forEach(el => {
+            if (el.children.length === 0 && el.innerText.includes('ফ্রেন্ড রিকোয়েস্ট')) {
+                el.innerText = '🔔 ফ্রেন্ড রিকোয়েস্ট (Friend Requests) [ ' + reqCount + ' ]';
+            }
+            if (el.children.length === 0 && el.innerText.includes('ফ্রেন্ডস (Friends)')) {
+                el.innerText = '🤝 ফ্রেন্ডস (Friends) (' + fSet.size + ' জন)';
+            }
+        });
+    }
+
+    // ৪. সব বাটনের সাথে পপ-আপ যুক্ত করা
+    setTimeout(() => {
+        attachPopupAction('ফ্রেন্ড রিকোয়েস্ট', showFriendRequestsPopup);
+        attachPopupAction('ফ্রেন্ডস (Friends)', showFriendsListPopup);
+        attachPopupAction('পার্সোনাল মেসেজ', showPersonalMessagesPopup);
+        attachPopupAction('গ্রুপ মেসেজ', showJoinGroupPopup);
+        attachPopupAction('গ্রুপে যুক্ত হোন', showJoinGroupPopup);
+        attachPopupAction('জনপ্রিয় গ্রুপসমূহ', showJoinGroupPopup);
+        attachPopupAction('নতুন গ্রুপ তৈরি করুন', showCreateGroupPopup);
+        updateLiveDashboardCounts();
+    }, 900);
+})();
