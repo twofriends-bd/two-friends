@@ -1866,3 +1866,41 @@ getSmartBotReply = function(userMsg, bot) {
         await origSendMsg(e);
     };
 })();
+// প্রোফাইল সেভ ও @username এরর ফিক্স
+(function fixProfileSaveHandler() {
+    document.addEventListener('click', async function(e) {
+        if (e.target && e.target.id === 'save-social-profile') {
+            e.stopImmediatePropagation();
+            const newNick = document.getElementById('prof-nick-input').value.trim();
+            const rawUser = document.getElementById('prof-user-input').value.trim().replace(/^@+/, '');
+            const cleanUser = rawUser.toLowerCase().replace(/[^a-z0-9_]/g, '');
+
+            if (!newNick) { alert('আপনার নাম লিখুন!'); return; }
+            if (!currentUser) { alert('অনুগ্রহ করে পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।'); return; }
+
+            const imgEl = document.querySelector('#social-modal-body img');
+            const currentAvatar = imgEl ? imgEl.src : null;
+
+            const { error } = await supabaseClient.from('profiles').upsert({
+                user_id: currentUser.id,
+                nickname: newNick,
+                username: cleanUser || null,
+                avatar_url: currentAvatar,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id' });
+
+            if (error) {
+                if (error.code === '23505') {
+                    alert('❌ এই @username টি অন্য কেউ নিয়ে নিয়েছে, অন্য একটি নাম দিন।');
+                } else {
+                    alert('❌ সেভ হয়নি: ' + error.message);
+                }
+            } else {
+                nickname = newNick;
+                document.getElementById('user-badge').innerText = 'You: ' + nickname + (cleanUser ? ' (@' + cleanUser + ')' : '');
+                alert('✅ আপনার প্রোফাইল, ফটো ও @' + cleanUser + ' সফলভাবে সেভ হয়েছে!');
+                document.getElementById('social-hub-modal').classList.add('hidden');
+            }
+        }
+    }, true);
+})();
