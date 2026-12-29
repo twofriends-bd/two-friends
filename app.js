@@ -3630,3 +3630,142 @@ saveNicknameToDB = async function(name) {
         if (savedCount > 0) document.getElementById('dash-saved-count-txt').innerText = savedCount + 'টি সেভ করা চ্যাট আছে';
     }, 1000);
 })();
+// স্ক্রিনশটের হুবহু কার্ড ড্যাশবোর্ড UI এবং সব বাটনের আলাদা পপ-আপ সিস্টেম
+(function activateFinalCardDashboard() {
+    const home = document.getElementById('home-screen');
+    if (!home || document.getElementById('final-card-ui')) return;
+
+    Array.from(home.children).forEach(el => el.classList.add('hidden'));
+
+    const ui = document.createElement('div');
+    ui.id = 'final-card-ui';
+    ui.className = 'w-full max-w-md mx-auto space-y-3 py-2 text-left';
+    ui.innerHTML =
+        '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">' +
+        '  <div class="flex items-center gap-3">' +
+        '    <div id="fc-avatar" class="w-11 h-11 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-xl font-bold border">👤</div>' +
+        '    <div><p id="fc-name" class="font-extrabold text-sm text-slate-800">Anonymous</p><p id="fc-sub" class="text-[11px] text-slate-400">You: Anonymous</p></div>' +
+        '  </div>' +
+        '  <button type="button" id="fc-btn-prof" class="px-3 py-1.5 bg-slate-50 hover:bg-pink-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold cursor-pointer">👤 প্রোফাইল (Profile)</button>' +
+        '</div>' +
+
+        '<div class="bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-2">' +
+        '  <input id="fc-search-in" type="text" placeholder="🔍 বন্ধু বা আইডি খুঁজুন (Search)" class="flex-1 px-3 py-1.5 text-xs focus:outline-none">' +
+        '  <button type="button" id="fc-search-btn" class="px-3 py-1.5 bg-slate-100 hover:bg-pink-500 hover:text-white rounded-xl text-xs font-bold cursor-pointer">🔍</button>' +
+        '</div>' +
+
+        '<div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs text-center space-y-2.5">' +
+        '  <h3 class="font-bold text-sm text-slate-800">আপনাকে স্বাগতম</h3>' +
+        '  <input id="fc-nick-in" type="text" maxlength="20" disabled placeholder="আপনার নাম হাইড করা আছে 🕵️" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-center">' +
+        '  <label class="flex items-center justify-center gap-2 text-xs text-slate-600 cursor-pointer select-none">' +
+        '    <input id="fc-hide-chk" type="checkbox" checked class="w-4 h-4 accent-pink-600 rounded">' +
+        '    <span>নাম হাইড রাখুন (Anonymous) 🕵️</span>' +
+        '  </label>' +
+        '  <button type="button" id="fc-start-btn" class="w-full py-3 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white font-bold text-xs rounded-xl shadow cursor-pointer">💬 চ্যাট শুরু করুন (Start Chat)</button>' +
+        '</div>' +
+
+        '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">' +
+        '  <div class="flex justify-between items-center">' +
+        '    <span class="font-extrabold text-xs text-slate-800">📜 চ্যাট হিস্ট্রি (Chat History)</span>' +
+        '    <button type="button" id="fc-btn-blocked" class="px-2.5 py-1 bg-slate-100 hover:bg-rose-50 text-slate-600 border rounded-lg text-[10px] font-bold cursor-pointer">🚫 Blocked List</button>' +
+        '  </div>' +
+        '  <div class="grid grid-cols-2 gap-2">' +
+        '    <div id="fc-card-grp" class="p-2.5 bg-slate-50 hover:bg-pink-50 border border-slate-200 rounded-xl cursor-pointer">' +
+        '      <p class="font-bold text-[11px] text-slate-800">👥 গ্রুপ মেসেজ (Group Messages)</p>' +
+        '      <p class="text-[10px] text-slate-400 mt-0.5">ক্লিক করে গ্রুপ দেখুন</p>' +
+        '    </div>' +
+        '    <div id="fc-card-pers" class="p-2.5 bg-slate-50 hover:bg-pink-50 border border-slate-200 rounded-xl cursor-pointer">' +
+        '      <p class="font-bold text-[11px] text-slate-800">💬 পার্সোনাল মেসেজ (Personal Messages)</p>' +
+        '      <p id="fc-saved-txt" class="text-[10px] text-slate-400 mt-0.5">কোনো পার্সোনাল মেসেজ খালি</p>' +
+        '    </div>' +
+        '  </div>' +
+        '</div>' +
+
+        '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">' +
+        '  <div class="flex justify-between items-center">' +
+        '    <span class="font-extrabold text-xs text-pink-600">👥 গ্রুপ চ্যাট (Group Chat)</span>' +
+        '    <button type="button" id="fc-btn-popgrp" class="px-2.5 py-1 bg-slate-100 text-slate-600 border rounded-lg text-[10px] font-bold cursor-pointer">জনপ্রিয় গ্রুপসমূহ</button>' +
+        '  </div>' +
+        '  <div class="grid grid-cols-2 gap-2">' +
+        '    <button type="button" id="fc-btn-joingrp" class="py-2 px-2 bg-slate-50 hover:bg-pink-50 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700 cursor-pointer">👥 গ্রুপে যুক্ত হোন (Join Group)</button>' +
+        '    <button type="button" id="fc-btn-creategrp" class="py-2 px-2 bg-slate-50 hover:bg-pink-50 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700 cursor-pointer">➕ নতুন গ্রুপ তৈরি করুন (Create Group)</button>' +
+        '  </div>' +
+        '</div>' +
+
+        '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">' +
+        '  <p class="font-extrabold text-xs text-pink-600">💬 পার্সোনাল চ্যাট (Personal Chat)</p>' +
+        '  <p class="text-[11px] font-bold text-slate-600">🔔 ইনবক্স ও ফ্রেন্ড রিকোয়েস্ট (Inbox & Requests)</p>' +
+        '  <div class="grid grid-cols-2 gap-2">' +
+        '    <div id="fc-card-req" class="p-2.5 bg-slate-50 hover:bg-pink-50 border border-slate-200 rounded-xl cursor-pointer">' +
+        '      <p id="fc-req-lbl" class="font-bold text-[11px] text-slate-800">🔔 ফ্রেন্ড রিকোয়েস্ট [ 0 ]</p>' +
+        '      <p class="text-[10px] text-slate-400 mt-0.5">রিকোয়েস্ট ওপেন করুন • View Requests</p>' +
+        '    </div>' +
+        '    <div id="fc-card-frnd" class="p-2.5 bg-slate-50 hover:bg-pink-50 border border-slate-200 rounded-xl cursor-pointer">' +
+        '      <p id="fc-frnd-lbl" class="font-bold text-[11px] text-slate-800">🤝 ফ্রেন্ডস (Friends) (0 জন)</p>' +
+        '      <p class="text-[10px] text-slate-400 mt-0.5">বন্ধু তালিকা দেখুন • View Friend List</p>' +
+        '    </div>' +
+        '  </div>' +
+        '  <p class="text-[10px] text-center text-slate-400 pt-1">যেকোনো বাটনে ক্লিক করে পপ-আপ উইন্ডো ওপেন করুন (Click to open popup window)</p>' +
+        '</div>';
+
+    home.insertBefore(ui, home.firstChild);
+    if (home.lastElementChild) home.lastElementChild.classList.remove('hidden');
+
+    const chk = document.getElementById('fc-hide-chk');
+    const nIn = document.getElementById('fc-nick-in');
+    chk.onchange = () => {
+        nIn.disabled = chk.checked;
+        if (chk.checked) { nIn.value = ''; nIn.placeholder = 'আপনার নাম হাইড করা আছে 🕵️'; }
+        else { nIn.placeholder = 'নিকনেম দিন (না দিলেও সমস্যা নেই)'; }
+    };
+
+    document.getElementById('fc-start-btn').onclick = async () => {
+        nickname = (chk.checked || !nIn.value.trim()) ? 'Anonymous' : nIn.value.trim();
+        await startOpenChat();
+    };
+
+    document.getElementById('fc-btn-prof').onclick = () => document.getElementById('open-profile-btn')?.click();
+    document.getElementById('fc-card-grp').onclick = () => document.getElementById('open-groups-btn')?.click();
+    document.getElementById('fc-btn-popgrp').onclick = () => document.getElementById('open-groups-btn')?.click();
+    document.getElementById('fc-btn-joingrp').onclick = () => document.getElementById('open-groups-btn')?.click();
+    document.getElementById('fc-btn-creategrp').onclick = () => document.getElementById('open-groups-btn')?.click();
+    document.getElementById('fc-card-req').onclick = () => document.getElementById('open-search-btn')?.click();
+    document.getElementById('fc-card-frnd').onclick = () => document.getElementById('open-search-btn')?.click();
+
+    function doSearch(q) {
+        document.getElementById('open-search-btn')?.click();
+        if (q) setTimeout(() => {
+            const s = document.getElementById('search-user-input');
+            const b = document.getElementById('run-user-search');
+            if (s && b) { s.value = q; b.click(); }
+        }, 150);
+    }
+    document.getElementById('fc-search-btn').onclick = () => doSearch(document.getElementById('fc-search-in').value.trim());
+    document.getElementById('fc-search-in').onkeydown = (e) => { if (e.key === 'Enter') doSearch(e.target.value.trim()); };
+
+    document.getElementById('fc-card-pers').onclick = () => {
+        const chats = getStoredChats();
+        const keys = Object.keys(chats);
+        if (!keys.length) return alert('কোনো সেভ করা পার্সোনাল মেসেজ নেই।');
+        openSavedChat(keys[keys.length - 1]);
+    };
+
+    document.getElementById('fc-btn-blocked').onclick = () => {
+        const blocked = JSON.parse(localStorage.getItem('tf_blocked_users') || '[]');
+        alert(blocked.length ? ('🚫 Blocked Users:\n' + blocked.join(', ')) : '✅ আপনার ব্লক লিস্টে কেউ নেই।');
+    };
+
+    setTimeout(async () => {
+        if (!currentUser) return;
+        const { data: prof } = await supabaseClient.from('profiles').select('nickname, username, avatar_url').eq('user_id', currentUser.id).maybeSingle();
+        if (prof) {
+            document.getElementById('fc-name').innerText = prof.nickname || 'Anonymous';
+            document.getElementById('fc-sub').innerText = prof.username ? ('@' + prof.username) : ('You: ' + (prof.nickname || 'Anonymous'));
+            if (prof.avatar_url) document.getElementById('fc-avatar').outerHTML = '<img src="' + prof.avatar_url + '" class="w-11 h-11 rounded-full object-cover border border-pink-400">';
+        }
+        const { data: reqs } = await supabaseClient.from('user_friends').select('id').eq('friend_id', currentUser.id);
+        const { data: sent } = await supabaseClient.from('user_friends').select('friend_id').eq('user_id', currentUser.id);
+        document.getElementById('fc-req-lbl').innerText = '🔔 ফ্রেন্ড রিকোয়েস্ট [ ' + (reqs ? reqs.length : 0) + ' ]';
+        document.getElementById('fc-frnd-lbl').innerText = '🤝 ফ্রেন্ডস (Friends) (' + (sent ? sent.length : 0) + ' জন)';
+    }, 900);
+})();
