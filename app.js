@@ -3904,3 +3904,58 @@ saveNicknameToDB = async function(name) {
 
     setTimeout(refreshCleanCounts, 1100);
 })();
+// ফ্রেন্ড রিকোয়েস্ট Accept করার পর স্থায়ীভাবে রিকোয়েস্ট ও নোটিফিকেশন থেকে সরিয়ে ফেলা
+(function strictFriendRequestCleaner() {
+    async function syncStrictFriendState() {
+        if (!currentUser) return { pending: [], friends: [] };
+
+        // আমার অ্যাড করা বা Accept করা বন্ধুদের তালিকা
+        const { data: myRows } = await supabaseClient
+            .from('user_friends')
+            .select('friend_id')
+            .eq('user_id', currentUser.id);
+        const myFriendSet = new Set((myRows || []).map(r => r.friend_id));
+
+        // অন্যরা আমাকে যে রিকোয়েস্ট পাঠিয়েছে
+        const { data: incomingRows } = await supabaseClient
+            .from('user_friends')
+            .select('id, user_id')
+            .eq('friend_id', currentUser.id);
+
+        const realPending = [];
+        for (const r of (incomingRows || [])) {
+            if (r.user_id === currentUser.id) continue;
+            if (myFriendSet.has(r.user_id)) {
+                // ইতিমধ্যে বন্ধু হয়ে গেলে ইনকামিং রিকোয়েস্ট সারিটি মুছে ফেলা যাতে আর কখনো নোটিফিকেশন না দেখায়
+                await supabaseClient.from('user_friends').delete().eq('id', r.id);
+            } else {
+                realPending.push(r);
+            }
+        }
+
+        const reqLbl = document.getElementById('fc-req-lbl');
+        const frndLbl = document.getElementById('fc-frnd-lbl');
+        if (reqLbl) reqLbl.innerText = '🔔 ফ্রেন্ড রিকোয়েস্ট [ ' + realPending.length + ' ]';
+        if (frndLbl) frndLbl.innerText = '🤝 ফ্রেন্ডস (Friends) (' + myFriendSet.size + ' জন)';
+
+        return { pending: realPending, friends: Array.from(myFriendSet) };
+    }
+
+    // পেজ লোড হওয়ার পর ইউজার তৈরি হলেই সাথে সাথে সংখ্যা আপডেট করা
+    const checkUserInterval = setInterval(async () => {
+        if (currentUser) {
+            clearInterval(checkUserInterval);
+            await syncStrictFriendState();
+        }
+    }, 500);
+
+    // Accept বাটনে চাপ দিলে রিকোয়েস্ট মুছে বন্ধু হিসেবে সেভ করা
+    window._cleanAcceptFriend = async function(senderId, senderName) {
+        await supabaseClient.from('user_friends').upsert({ user_id: currentUser.id, friend_id: senderId });
+        await supabaseClient.from('user_friends').delete().eq('user_id', senderId).eq('friend_id', currentUser.id);
+        const row = document.getElementById('req-row-' + senderId);
+        if (row) row.remove();
+        alert('✅ ' + senderName + ' এখন আপনার বন্ধু!');
+        await syncStrictFriendState();
+    };
+})();
