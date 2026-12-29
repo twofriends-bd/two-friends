@@ -2563,6 +2563,15 @@ saveNicknameToDB = async function(name) {
                 alert('🚫 সতর্কবার্তা: এই মেসেজটি পাঠানো সম্ভব নয়! চ্যাটে কোনো প্রকার গালিগালাজ বা অশ্লীল কথা লেখা নিষিদ্ধ।');
                 input.value = '';
             }
+          document.addEventListener('submit', function(e) {
+        if (e.target && e.target.id === 'chat-form') {
+            const input = document.getElementById('message-input');
+            if (input && checkAbusiveContent(input.value)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                alert('🚫 সতর্কবার্তা: এই মেসেজটি পাঠানো সম্ভব নয়! চ্যাটে কোনো প্রকার গালিগালাজ বা অশ্লীল কথা লেখা নিষিদ্ধ।');
+                input.value = '';
+            }
         }
     }, true);
 })();
