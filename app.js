@@ -2355,3 +2355,133 @@ saveNicknameToDB = async function(name) {
         homeFooter.appendChild(privacyLink);
     }
 })();
+// ইংরেজি ডিফল্ট এবং "বাংলা করুন" বাটনসহ Terms & Privacy Policy সিস্টেম
+(function setupBilingualLegalPolicies() {
+    let termsLang = 'en';
+    let privacyLang = 'en';
+
+    const termsContent = {
+        en: {
+            title: '📜 Terms & Conditions (18+)',
+            toggleBtn: '🌐 বাংলা করুন',
+            body: '<p class="text-[10px] text-slate-400">Last Updated: December 2026</p>' +
+                '<p>Welcome to <b>Two Friends (Live Stranger Chat)</b>. By using our website, you agree to the following terms:</p>' +
+                '<div class="p-2.5 bg-rose-50 border border-rose-200 rounded-xl">' +
+                '<p class="font-bold text-rose-700">1. Age Restriction (18+ Only)</p>' +
+                '<p>• This website is strictly for users aged <b>18 years or older</b>. Anyone under 18 is strictly prohibited from using this platform.</p>' +
+                '</div>' +
+                '<div><p class="font-bold text-slate-800">2. Prohibited Behavior (Strict Rules)</p>' +
+                '<p>Your account will be permanently banned for any of the following actions:</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li>Sending any obscene, sexually explicit, or offensive text/voice messages.</li>' +
+                '<li>Threatening, blackmailing, or abusing other users.</li>' +
+                '<li>Spreading false rumors or anything illegal under the laws of Bangladesh.</li>' +
+                '<li>Spamming or sharing harmful external links.</li>' +
+                '</ul></div>' +
+                '<div><p class="font-bold text-slate-800">3. Safety & Disclaimer</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li>Never share personal details (phone number, address, password, or private photos) with strangers.</li>' +
+                '<li>Users bear full legal responsibility for their own messages. Two Friends is not liable for user-generated content.</li>' +
+                '</ul></div>' +
+                '<div><p class="font-bold text-slate-800">4. Moderation & Account Termination</p>' +
+                '<p class="text-slate-600">• We reserve the right to ban any account or block IP addresses without prior notice upon receiving reports or rule violations.</p></div>',
+            exitBtn: 'Under 18 (Exit)',
+            agreeBtn: '✅ I am 18+ & Agree'
+        },
+        bn: {
+            title: '📜 ব্যবহারের শর্তাবলি ও ১৮+ নীতিমালা',
+            toggleBtn: '🌐 English',
+            body: '<p class="text-[10px] text-slate-400">সর্বশেষ হালনাগাদ: ডিসেম্বর ২০২৬</p>' +
+                '<p><b>Two Friends (Live Stranger Chat)</b>-এ আপনাকে স্বাগতম। আমাদের ওয়েবসাইট ব্যবহার করার মাধ্যমে আপনি নিচের শর্তাবলিতে সম্মত হচ্ছেন:</p>' +
+                '<div class="p-2.5 bg-rose-50 border border-rose-200 rounded-xl">' +
+                '<p class="font-bold text-rose-700">১. বয়সসীমা (Age Restriction)</p>' +
+                '<p>• এই ওয়েবসাইটটি শুধুমাত্র <b>১৮ বছর বা তার বেশি বয়সীদের</b> জন্য। ১৮ বছরের কম বয়সী কারও জন্য এই প্ল্যাটফর্ম ব্যবহার করা সম্পূর্ণ নিষিদ্ধ।</p>' +
+                '</div>' +
+                '<div><p class="font-bold text-slate-800">২. নিষিদ্ধ আচরণ (Strict Rules)</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li>কোনো ধরনের অশ্লীলতা, যৌন হয়রানি বা আপত্তিকর ভয়েস/টেক্সট পাঠানো।</li>' +
+                '<li>কাউকে হুমকি দেওয়া, ব্ল্যাকমেইল করা বা গালিগালাজ করা।</li>' +
+                '<li>মিথ্যা তথ্য, গুজব বা বাংলাদেশের প্রচলিত আইনবিরোধী কোনো কিছু প্রচার করা।</li>' +
+                '<li>স্প্যামিং বা ক্ষতিকর কোনো লিংক শেয়ার করা।</li>' +
+                '</ul></div>' +
+                '<div><p class="font-bold text-slate-800">৩. নিজ দায়িত্বে চ্যাট করুন (Safety & Disclaimer)</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li>অপরিচিত কাউকে আপনার ব্যক্তিগত তথ্য (ফোন নম্বর, ঠিকানা, পাসওয়ার্ড বা ছবি) দেবেন না।</li>' +
+                '<li>চ্যাটে ব্যবহারকারীরা যা লিখবেন বা বলবেন, তার সম্পূর্ণ আইনি দায়ভার ওই ব্যবহারকারীর নিজের। Two Friends কর্তৃপক্ষ এর জন্য দায়ী থাকবে না।</li>' +
+                '</ul></div>' +
+                '<div><p class="font-bold text-slate-800">৪. মডারেশন ও অ্যাকাউন্ট বাতিল</p>' +
+                '<p class="text-slate-600">• কোনো ব্যবহারকারীর বিরুদ্ধে রিপোর্ট এলে বা নিয়ম ভঙ্গের প্রমাণ পেলে কর্তৃপক্ষ কোনো নোটিশ ছাড়াই অ্যাকাউন্ট বন্ধ বা আইপি ব্লক করার পূর্ণ অধিকার রাখে।</p></div>',
+            exitBtn: '১৮ বছরের কম (Exit)',
+            agreeBtn: '✅ আমি ১৮+ এবং সম্মত'
+        }
+    };
+
+    const privacyContent = {
+        en: {
+            title: '🔒 Privacy Policy',
+            toggleBtn: '🌐 বাংলা করুন',
+            body: '<p class="text-[10px] text-slate-400">Last Updated: December 2026</p>' +
+                '<p><b>Two Friends</b> is committed to protecting the privacy of our users.</p>' +
+                '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">' +
+                '<p class="font-bold text-slate-800">1. Information We Collect</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li><b>Account Info:</b> Display name/username and encrypted password if you register an account.</li>' +
+                '<li><b>Chat Data:</b> Chat logs may be temporarily stored for the "Saved Chats" feature and platform safety.</li>' +
+                '<li><b>Security Info:</b> Device IP address and browser info to prevent spam and abuse.</li>' +
+                '</ul></div>' +
+                '<div class="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-1">' +
+                '<p class="font-bold text-emerald-800">2. Use & Protection of Data</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li>Your personal data is never sold to third parties or advertisers.</li>' +
+                '<li>You can delete your saved chats or account at any time.</li>' +
+                '</ul></div>' +
+                '<div class="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-1">' +
+                '<p class="font-bold text-amber-800">3. Legal Compliance</p>' +
+                '<p class="text-slate-600">• In case of cybercrime or harassment, Two Friends will cooperate with law enforcement agencies under valid legal procedures of Bangladesh.</p>' +
+                '</div>',
+            closeBtn: 'Close'
+        },
+        bn: {
+            title: '🔒 গোপনীয়তা নীতিমালা (Privacy Policy)',
+            toggleBtn: '🌐 English',
+            body: '<p class="text-[10px] text-slate-400">সর্বশেষ হালনাগাদ: ডিসেম্বর ২০২৬</p>' +
+                '<p><b>Two Friends</b> ব্যবহারকারীদের তথ্যের গোপনীয়তা রক্ষায় প্রতিশ্রুতিবদ্ধ।</p>' +
+                '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">' +
+                '<p class="font-bold text-slate-800">১. আমরা কী তথ্য সংগ্রহ করি</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li><b>অ্যাকাউন্ট তথ্য:</b> স্থায়ী অ্যাকাউন্ট (Sign Up) তৈরি করলে আপনার দেওয়া নাম/ইউজারনেম এবং পাসওয়ার্ড (এনক্রিপ্টেড অবস্থায়)।</li>' +
+                '<li><b>চ্যাট ডেটা:</b> \'Saved Chats\' ফিচার সচল রাখতে এবং নিরাপত্তার স্বার্থে চ্যাট লগ সাময়িকভাবে সংরক্ষিত হতে পারে।</li>' +
+                '<li><b>নিরাপত্তা তথ্য:</b> অপব্যবহার ও স্প্যাম রোধ করতে আপনার ডিভাইসের আইপি অ্যাড্রেস এবং ব্রাউজারের তথ্য।</li>' +
+                '</ul></div>' +
+                '<div class="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-1">' +
+                '<p class="font-bold text-emerald-800">২. তথ্যের ব্যবহার ও সুরক্ষা</p>' +
+                '<ul class="list-disc pl-4 space-y-1 text-slate-600">' +
+                '<li>আপনার তথ্য কোনো তৃতীয় পক্ষ বা বিজ্ঞাপনদাতার কাছে বিক্রি করা হয় না।</li>' +
+                '<li>আপনি চাইলে যেকোনো সময় আপনার সেভ করা চ্যাট বা অ্যাকাউন্ট মুছে ফেলতে পারবেন।</li>' +
+                '</ul></div>' +
+                '<div class="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-1">' +
+                '<p class="font-bold text-amber-800">৩. আইনি সহায়তা</p>' +
+                '<p class="text-slate-600">• কোনো অপরাধ বা সাইবার হয়রানির অভিযোগে আদালত বা আইনশৃঙ্খলা রক্ষাকারী বাহিনী বৈধ প্রক্রিয়ায় তথ্য চাইলে, দেশের প্রচলিত আইন অনুযায়ী Two Friends কর্তৃপক্ষ প্রয়োজনীয় তথ্য প্রদান করতে বাধ্য থাকবে।</p>' +
+                '</div>',
+            closeBtn: 'বন্ধ করুন (Close)'
+        }
+    };
+
+    // ১. Terms Modal তৈরি
+    const tModal = document.createElement('div');
+    tModal.className = 'hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50';
+    tModal.innerHTML = '<div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl max-h-[88vh] flex flex-col border border-pink-200">' +
+        '<div class="border-b pb-2 flex justify-between items-center">' +
+        '<h3 id="t-modal-title" class="font-extrabold text-sm text-pink-600"></h3>' +
+        '<button type="button" id="t-lang-toggle" class="px-2.5 py-1 bg-pink-50 hover:bg-pink-100 text-pink-600 border border-pink-200 rounded-lg text-[11px] font-bold cursor-pointer"></button>' +
+        '</div>' +
+        '<div id="t-modal-body" class="overflow-y-auto space-y-2.5 text-xs text-slate-700 leading-relaxed pr-1 flex-1"></div>' +
+        '<div class="pt-2 border-t flex gap-2">' +
+        '<button type="button" id="t-exit-btn" class="px-3 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"></button>' +
+        '<button type="button" id="t-agree-btn" class="flex-1 bg-pink-500 hover:bg-pink-600 text-white text-xs font-bold py-2.5 rounded-xl shadow cursor-pointer"></button>' +
+        '</div></div>';
+    document.body.appendChild(tModal);
+
+    function renderTerms() {
+        const d = termsContent[termsLang];
+        document.getElementById('t-modal-title').innerText = d.title;
